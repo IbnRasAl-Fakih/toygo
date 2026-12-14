@@ -1,0 +1,15 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="35 60 490 125" role="img" aria-labelledby="title">
+  <title id="title">TOYGO</title>
+  <g fill="#6940e9">
+    <!-- T -->
+    <path d="M42 68h102l-20 23H61c-12 0-19-7-19-19v-4Zm37 27h23v82h-5c-12 0-18-8-18-21V95Z" />
+    <!-- O -->
+    <path fill-rule="evenodd" d="M177 68a54.5 54.5 0 1 0 0 109 54.5 54.5 0 0 0 0-109Zm0 22.5a32 32 0 1 1 0 64 32 32 0 0 1 0-64Z" />
+    <!-- Y -->
+    <path d="M215 68h12c12 0 17 4 23 15l16 28-13 23-38-66Zm105 0h-11c-12 0-17 5-23 16l-32 55v38h23v-32l43-77Z" />
+    <!-- G -->
+    <path d="M402 90 386 106a32 32 0 1 0-9 44v27h-19a54.5 54.5 0 1 1 44-87Zm-44 25h46v62h-22v-42h-40l8-14c2-4 4-6 8-6Z" />
+    <!-- O, open at the left to echo the reference -->
+    <path d="M408.65 118.5a54.5 54.5 0 1 1 0 8h22.6a32 32 0 1 0 0-8h-22.6Z" />
+  </g>
+</svg>
