@@ -47,6 +47,7 @@ const paths = {
   map: '<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6-14v16"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   chart: '<path d="M3 3v18h18M7 15l4-4 4 2 5-7"/>',
+  gear: '<path d="M12 2.5h2l.65 2.4a7.5 7.5 0 0 1 1.55.9l2.4-.65 1.4 1.4-.65 2.4a7.5 7.5 0 0 1 .9 1.55l2.25.65v2l-2.25.65a7.5 7.5 0 0 1-.9 1.55l.65 2.4-1.4 1.4-2.4-.65a7.5 7.5 0 0 1-1.55.9L14 21.5h-2-2l-.65-2.4a7.5 7.5 0 0 1-1.55-.9l-2.4.65-1.4-1.4.65-2.4a7.5 7.5 0 0 1-.9-1.55L1.5 13v-2l2.25-.65a7.5 7.5 0 0 1 .9-1.55L4 6.4 5.4 5l2.4.65a7.5 7.5 0 0 1 1.55-.9L10 2.5z"/><circle cx="12" cy="12" r="3.2"/>',
   settings:
     '<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/>',
   shield:
@@ -321,7 +322,8 @@ const anav = [
   ["partners", "users", "Партнёры"],
   ["moderation", "shield", "Модерация карточек"],
   ["reviews", "star", "Модерация отзывов"],
-  ["leads", "mail", "Лиды и споры"],
+  ["leads", "mail", "Лиды"],
+  ["history", "clock", "История"],
   ["categories", "list", "Категории"],
   ["dictionaries", "file", "Справочники"],
   ["plan", "wallet", "Тарифы"],
@@ -330,9 +332,13 @@ const anav = [
   ["analytics", "chart", "Аналитика"],
   ["audit", "file", "Аудит"],
   ["settings", "settings", "Настройки"],
-  ["requests", "shield", "Запросы данных"],
+  ["requests", "shield", "Запросы персональных данных"],
 ];
 
-const resources = ["Большой зал", "Малый зал", "Зал Crystal"];
+const defaultHalls = [
+  {name:"Большой зал",capacity:450,buffer:60,type:"hall",description:""},
+  {name:"Малый зал",capacity:180,buffer:45,type:"hall",description:""},
+  {name:"Зал Crystal",capacity:300,buffer:60,type:"hall",description:""}
+];
 
 const calStates = ["AVAILABLE", "HOLD", "CONFIRMED", "CLOSED", "NEEDS_CHECK"];

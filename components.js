@@ -13,6 +13,7 @@ function closeControlPopup(restoreFocus = false) {
 
 function positionControlPopup() {
   if (!controlPopup || !controlTrigger?.isConnected) return closeControlPopup();
+  controlPopup.classList.toggle("dr-shared-popup", !!controlTrigger.closest("#dr-root"));
   const rect = controlTrigger.getBoundingClientRect();
   const width = Math.min(
     Math.max(

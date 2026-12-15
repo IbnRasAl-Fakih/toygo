@@ -64,7 +64,7 @@ function mytoy() {
     })
     .join(
       "",
-    )}</div></section><section class="toy-card toy-tasks"><div class="toy-card__title"><span class="toy-icon">${I("checkCircle")}</span><div><h3>Следующие шаги</h3><p>Ваш план по организации праздника</p></div></div><div class="toy-tasks__list">${tasks.map((task, i) => `<label><input type="checkbox" ${checked.includes(i) ? "checked" : ""} onchange="togglePlannerTask(${i}, this.checked)"><span>${task}</span></label>`).join("")}</div><button class="btn toy-full" onclick="${selected.length ? `startLead([${S.selected.join(",")}])` : "toast('Сначала выберите услуги')"}">${I("mail")} Отправить заявки (${selected.length})</button><button class="btn sec toy-full" onclick="save();toast('План сохранён')">${I("check")} Сохранить план</button><p class="toy-hint">Вы можете отправить заявки нескольким подрядчикам и получить предложения в одном месте.</p></section><section class="toy-card"><div class="toy-card__title"><span class="toy-icon">${I("calendar")}</span><div><h3>Ближайшие дедлайны</h3><p>Ориентиры подготовки к событию</p></div></div><div class="toy-deadlines">${[
+    )}</div></section><section class="toy-card toy-tasks"><div class="toy-card__title"><span class="toy-icon">${I("checkCircle")}</span><div><h3>Следующие шаги</h3><p>Ваш план по организации праздника</p></div></div><div class="toy-tasks__list">${tasks.map((task, i) => `<label><input type="checkbox" ${checked.includes(i) ? "checked" : ""} onchange="togglePlannerTask(${i}, this.checked)"><span>${task}</span></label>`).join("")}</div><button class="btn toy-full" onclick="${selected.length ? `startLead([${S.selected.join(",")}])` : "toast('Сначала выберите услуги','error')"}">${I("mail")} Отправить заявки (${selected.length})</button><button class="btn sec toy-full" onclick="save();toast('План сохранён','success')">${I("check")} Сохранить план</button><p class="toy-hint">Вы можете отправить заявки нескольким подрядчикам и получить предложения в одном месте.</p></section><section class="toy-card"><div class="toy-card__title"><span class="toy-icon">${I("calendar")}</span><div><h3>Ближайшие дедлайны</h3><p>Ориентиры подготовки к событию</p></div></div><div class="toy-deadlines">${[
     [60, "Выбрать площадку"],
     [45, "Уточнить услуги и условия"],
     [30, "Согласовать детали"],
@@ -102,5 +102,5 @@ function savePlannerNotes() {
   save();
   closeModal();
   render();
-  toast("Заметки сохранены");
+  toast("Заметки сохранены", "success");
 }
