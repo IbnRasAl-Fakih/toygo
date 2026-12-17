@@ -138,7 +138,7 @@ function demo() {
       <span class="demo-control__close">${I("x")}</span>
     </summary>
     <div class="demo-control__panel">
-      <div class="demo-control__heading"><strong>Управление прототипом</strong><small>TOYGO · V26 Real Media · Режим демонстрации</small></div>
+      <div class="demo-control__heading"><strong>Управление прототипом</strong></div>
       <div class="demo-control__label">Режим просмотра</div>
       <div class="demo-control__roles">${[
         ["client", "Клиент", "user"],
