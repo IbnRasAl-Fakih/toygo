@@ -15,6 +15,7 @@ cp mytoy-page.js dist/
 cp partner-page.js dist/
 cp app.js dist/
 cp supabase-config.js dist/
+cp partner-applications.js dist/
 cp review.js dist/
 cp help-hero.png dist/
 cp hero-wedding.png dist/

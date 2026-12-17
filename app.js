@@ -167,7 +167,7 @@ function photo(v) {
   return `<div class="photo" onclick="go('detail',${v.id})">${image(v)}<div class="actions" onclick="event.stopPropagation()">${icon("heart", `toggleArr('fav',${v.id})`, S.fav.includes(v.id), "Избранное")}${icon("compare", `toggleArr('cmp',${v.id})`, S.cmp.includes(v.id), "Сравнить")}</div></div>`;
 }
 function card(v, list = false) {
-  return `<article class="card ${list ? "result" : ""}">${photo(v)}<div class="cardbody"><div class="row between"><h3><button style="padding:0;text-align:left;font-weight:inherit" onclick="go('detail',${v.id})">${v.name}</button></h3><span style="color:#996000;font-weight:700">★ ${v.rating} <small>(${v.reviews})</small></span></div><small>${I("pin")} Алматы, ${v.district} район</small><div class="row"><span class="tag gray">${I(cats[v.cat][1])}${v.resource}</span>${v.cat === 0 ? `<span class="tag gray">${I("users")} до ${v.cap} гостей</span>` : ""}</div><div class="row between">${tag(S.date ? v.state : "NEEDS_CHECK")}<span class="price">от ${fmt(v.price)} <small>${v.cat === 0 ? "/ гость" : "/ пакет"}</small></span></div><div class="row">${btn("Подробнее", `go('detail',${v.id})`, "sec")}${btn(v.state === "AVAILABLE" ? "Оставить заявку" : v.state === "CLOSED" ? "Другая дата" : "Уточнить дату", `startLead([${v.id}])`, "", "arrow")}</div></div></article>`;
+  return `<article class="card ${list ? "result" : ""}">${photo(v)}<div class="cardbody"><div class="row between"><h3><button style="padding:0;text-align:left;font-weight:inherit" onclick="go('detail',${v.id})">${v.name}</button></h3>${v.realVenue ? "" : `<span style="color:#996000;font-weight:700">★ ${v.rating} <small>(${v.reviews})</small></span>`}</div><small>${I("pin")} ${v.address ? esc(v.address) : `Алматы, ${v.district} район`}</small><div class="row"><span class="tag gray">${I(cats[v.cat][1])}${v.resource}</span>${v.cat === 0 ? `<span class="tag gray">${I("users")} до ${v.cap} гостей</span>` : ""}</div><div class="row between">${tag(S.date ? v.state : "NEEDS_CHECK")}<span class="price">от ${fmt(v.price)} <small>${v.cat === 0 ? "/ гость" : "/ пакет"}</small></span></div><div class="row">${btn("Подробнее", `go('detail',${v.id})`, "sec")}${v.realVenue ? "" : btn(v.state === "AVAILABLE" ? "Оставить заявку" : v.state === "CLOSED" ? "Другая дата" : "Уточнить дату", `startLead([${v.id}])`, "", "arrow")}</div></div></article>`;
 }
 function searchBar() {
   return `<div class="search"><label><small>${I("pin")} Город</small><select><option>Алматы</option></select></label><label><small>${I("calendar")} Дата</small>${input("hdate", S.date, "date")}</label><label><small>${I("spark")} Событие</small>${select("hevent", ["Свадьба", "Юбилей", "Корпоратив", "Другое"], S.event)}</label><label><small>${I("users")} Гости</small>${input("hguests", S.guests, "number", 'min="1" max="2000"')}</label>${btn("Найти", "searchHome()", "", "search")}</div>`;
@@ -192,6 +192,8 @@ function home() {
       "",
     )}</div></section><section class="section steps" aria-label="Как это работает"><article class="steps__card steps__card--1"><div class="steps__art steps__art--1" aria-hidden="true"></div><div class="steps__content"><div class="steps__heading"><span class="steps__number">1</span><h3>Найдите</h3></div><p>Откройте каталог и выберите подходящие варианты.</p></div></article><article class="steps__card steps__card--2"><div class="steps__art steps__art--2" aria-hidden="true"></div><div class="steps__content"><div class="steps__heading"><span class="steps__number">2</span><h3>Сравните</h3></div><p>Проверьте условия, доступность и цены.</p></div></article><article class="steps__card steps__card--3"><div class="steps__art steps__art--3" aria-hidden="true"></div><div class="steps__content"><div class="steps__heading"><span class="steps__number">3</span><h3>Свяжитесь</h3></div><p>Оставьте заявку и получите контакты партнёра.</p></div></article></section>`;
 }
+let catalogMapVenues = [];
+let catalogMap = null;
 function catalog() {
   let a = venues.filter(
     (v) =>
@@ -205,6 +207,7 @@ function catalog() {
   if (S.sort === "price") a.sort((x, y) => x.price - y.price);
   if (S.sort === "rating") a.sort((x, y) => y.rating - x.rating);
   if (S.sort === "desc") a.sort((x, y) => y.price - x.price);
+  catalogMapVenues = a;
   return `<div class="crumb">Главная / Каталог / ${cats[S.cat][0]}</div><div class="catalog-heading"><div class="catalog-title"><h1>${S.cat === 0 ? "Банкетные залы" : cats[S.cat][0]}</h1><small>Найдено ${a.length} предложений</small></div><div class="catalog-heading__controls"><div class="catalog-results__sort"><span>Сортировка</span>${select(
     "sort",
     [
@@ -215,7 +218,44 @@ function catalog() {
     ],
     S.sort,
     'class="control" style="width:auto" onchange="set(\'sort\',this.value)"',
-  )}</div><div class="toggle"><button class="${S.view === "list" ? "active" : ""}" onclick="set('view','list')">${I("list")} Список</button><button class="${S.view === "map" ? "active" : ""}" onclick="set('view','map')">${I("map")} Карта</button></div></div></div><div class="catalog-filter"><div class="catalog-filter__field"><span>${I("pin")} Город</span>${select("fcity", ["Алматы"], "Алматы")}</div><div class="catalog-filter__field"><span>${I("calendar")} Дата</span>${input("fdate", S.date, "date")}</div>${S.cat === 0 ? `<label class="catalog-filter__field"><span>${I("users")} Гости</span>${input("fg", S.guests, "number", 'min="0"')}</label>` : ""}<label class="catalog-filter__field"><span>${I("wallet")} Цена до, ₸</span>${input("fb", S.budget, "number", 'min="0"')}</label><details class="catalog-filter__more"><summary>${I("filter")} Ещё фильтры</summary><div class="catalog-filter__extra">${field("Название", input("fquery", S.query, "search", 'placeholder="Поиск..."'))}${field("Район", select("fd", ["Все районы", "Бостандыкский", "Медеуский", "Алмалинский"], S.district))}<label class="check"><input id="fo" type="checkbox" ${S.only ? "checked" : ""}> Только свободные на дату</label></div></details><button class="catalog-filter__reset" onclick="resetFilters()">${I("reset")} Сбросить</button>${btn("Применить", "applyFilters()", "", "filter")}</div><div class="catalog-results">${S.view === "map" ? `<div class="map"><span class="tag gray" style="position:absolute;top:10px;left:10px">Демо-карта · не 2GIS</span>${a.map((v, i) => `<button class="pin" style="left:${16 + (i % 3) * 28}%;top:${23 + Math.floor(i / 3) * 35 + (i % 2) * 12}%" onclick="go('detail',${v.id})">${fmt(v.price)}</button>`).join("")}</div>` : ""}${a.length ? `<div class="catalog-results__grid">${a.map((v) => card(v, true)).join("")}</div>` : empty("Ничего не найдено", "Попробуйте изменить дату, вместимость или бюджет.", "Сбросить фильтры", "resetFilters()")}</div>`;
+  )}</div>${S.cat === 0 ? `<div class="toggle"><button class="${S.view === "list" ? "active" : ""}" onclick="set('view','list')">${I("list")} Список</button><button class="${S.view === "map" ? "active" : ""}" onclick="set('view','map')">${I("map")} Карта</button></div>` : ""}</div></div><div class="catalog-filter"><div class="catalog-filter__field"><span>${I("pin")} Город</span>${select("fcity", ["Алматы"], "Алматы")}</div><div class="catalog-filter__field"><span>${I("calendar")} Дата</span>${input("fdate", S.date, "date")}</div>${S.cat === 0 ? `<label class="catalog-filter__field"><span>${I("users")} Гости</span>${input("fg", S.guests, "number", 'min="0"')}</label>` : ""}<label class="catalog-filter__field"><span>${I("wallet")} Цена до, ₸</span>${input("fb", S.budget, "number", 'min="0"')}</label><details class="catalog-filter__more"><summary>${I("filter")} Ещё фильтры</summary><div class="catalog-filter__extra">${field("Название", input("fquery", S.query, "search", 'placeholder="Поиск..."'))}${field("Район", select("fd", ["Все районы", "Бостандыкский", "Медеуский", "Алмалинский"], S.district))}<label class="check"><input id="fo" type="checkbox" ${S.only ? "checked" : ""}> Только свободные на дату</label></div></details><button class="catalog-filter__reset" onclick="resetFilters()">${I("reset")} Сбросить</button>${btn("Применить", "applyFilters()", "", "filter")}</div><div class="catalog-results">${S.cat === 0 && S.view === "map" ? `<div class="catalog-map-wrap"><div id="catalog-map" class="map" aria-label="Карта банкетных залов Алматы"></div><p id="catalog-map-status" class="catalog-map-status" role="status"></p></div>` : ""}${a.length ? `<div class="catalog-results__grid">${a.map((v) => card(v, true)).join("")}</div>` : empty("Ничего не найдено", "Попробуйте изменить дату, вместимость или бюджет.", "Сбросить фильтры", "resetFilters()")}</div>`;
+}
+function initCatalogMap() {
+  const element = document.getElementById("catalog-map");
+  if (!element) return;
+  const status = document.getElementById("catalog-map-status");
+  if (!window.L) {
+    status.textContent = "Не удалось загрузить карту. Проверьте подключение к интернету.";
+    return;
+  }
+  catalogMap = L.map(element, { scrollWheelZoom: false }).setView([43.2389, 76.8897], 13);
+  const tiles = L.tileLayer("https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=cb1_5rjn_1_13db5a8fd990b7793490cbec", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  }).addTo(catalogMap);
+  tiles.on("tileerror", () => { status.textContent = "Не удалось загрузить карту. Проверьте подключение к интернету."; });
+  const located = catalogMapVenues.filter(v => Number.isFinite(v.lat) && Number.isFinite(v.lng) && v.lat >= 43.05 && v.lat <= 43.45 && v.lng >= 76.65 && v.lng <= 77.15);
+  if (located.length) catalogMap.fitBounds(L.latLngBounds(located.map(v => [v.lat, v.lng])), { padding: [50, 50], maxZoom: 14 });
+  located.forEach(v => {
+    const marker = L.marker([v.lat, v.lng], {
+      title: v.name,
+      icon: L.divIcon({className: "catalog-map-marker", html: '<span>' + esc(fmt(v.price)) + '</span>', iconSize: null})
+    }).addTo(catalogMap);
+    const content = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = v.name;
+    const address = document.createElement("div");
+    address.textContent = v.address || "";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "catalog-map-detail";
+    button.textContent = "Подробнее";
+    button.addEventListener("click", () => go("detail", v.id));
+    content.append(name, address, button);
+    marker.bindPopup(content);
+  });
+  if (catalogMapVenues.length && !located.length) status.textContent = "У залов в каталоге пока не указаны адреса и координаты, поэтому метки на карте недоступны. Залы можно посмотреть в списке ниже.";
+  else if (catalogMapVenues.length > located.length) status.textContent = "Некоторые залы пока не отображаются на карте: для них не указаны координаты.";
 }
 function applyFilters() {
   S.query = get("fquery");
@@ -241,8 +281,12 @@ function resetFilters() {
 function empty(t, d, bt, act) {
   return `<div class="empty"><div class="illustr">${I("spark")}</div><h2>${t}</h2><p>${d}</p>${btn(bt, act)}</div>`;
 }
+function realVenueDetail(v) {
+  return `<div class="crumb"><button class="linkbtn" onclick="go('catalog')">← Каталог</button> / ${esc(v.name)}</div><div class="row between" style="margin-bottom:18px"><div><h1>${esc(v.name)}</h1><p>${I("pin")} Алматы, ${esc(v.address)}</p></div><div class="row">${icon("heart", `toggleArr('fav',${v.id})`, S.fav.includes(v.id), "Избранное")}${icon("compare", `toggleArr('cmp',${v.id})`, S.cmp.includes(v.id), "Сравнение")}</div></div><div class="detailgrid"><div class="panel stack"><h2>О площадке</h2><p>${esc(v.about)}</p><div class="pilllist"><span>${I("users")} до ${v.cap} гостей</span><span>${I("pin")} ${esc(v.address)}</span></div><a href="${esc(v.source)}" target="_blank" rel="noopener noreferrer">Информация о площадке и условия ↗</a></div><aside class="panel stack"><small>Ориентировочная стоимость по открытым источникам</small><h2>от ${fmt(v.price)} <small>/ гость</small></h2><p>Стоимость и доступность на нужную дату уточняйте у площадки.</p></aside></div>`;
+}
 function detail() {
   let v = V(currentId);
+  if (v.realVenue) return realVenueDetail(v);
   return `<div class="crumb"><button class="linkbtn" onclick="go('catalog')">← Каталог</button> / ${v.name}</div><div class="row between" style="margin-bottom:18px"><div><div class="row"><span class="tag green">${I("shield")} Проверено TOYGO</span>${tag(v.state)}</div><h1 style="margin:8px 0">${v.name}</h1><p>★ ${v.rating} (${v.reviews} отзывов) · Алматы, ${v.district} район</p></div><div class="row">${icon("heart", `toggleArr('fav',${v.id})`, S.fav.includes(v.id), "Избранное")}${icon("compare", `toggleArr('cmp',${v.id})`, S.cmp.includes(v.id), "Сравнение")}</div></div><div class="detailhero">${image(v)}<div>${image(v)}${image(V(v.id === 2 ? 3 : 2))}</div></div><div class="detailgrid"><div class="panel"><div class="tabs">${["Обзор", "Залы и пакеты", "Доступность", "Отзывы", "Условия"].map((t) => `<button class="${detailTab === t ? "active" : ""}" onclick="detailTab='${t}';render()">${t}</button>`).join("")}</div>${detailTab === "Обзор" ? `<h2>О предложении</h2><p style="margin:12px 0">${v.about}</p><div class="pilllist"><span>${I("users")} до ${v.cap} гостей</span><span>${I("pin")} Алматы</span><span>${I("check")} Индивидуальное согласование</span></div><h3 style="margin:22px 0 10px">${v.resource}</h3>${resource(v)}` : detailTab === "Залы и пакеты" ? resource(v) : detailTab === "Доступность" ? `<h3>Выберите дату</h3><p class="availability-intro">Выберите дату, чтобы уточнить доступность у партнёра.</p><input id="availability-date" type="hidden" value="${esc(S.date)}" onchange="set('date',this.value)"><div id="availability-calendar" class="date-popup availability-calendar"></div><div class="availability-status">${tag(S.date ? v.state : "NEEDS_CHECK")}<small>Статус демонстрационный. Доступность подтверждает партнёр.</small></div>` : detailTab === "Отзывы" ? `<h2>Отзывы</h2><p style="margin:12px 0">★ ${v.rating} · ${v.reviews} оценок (условные)</p><div class="panel"><strong>Алия · Коммуникация</strong><p>Быстро ответили, подробно рассказали о пакетах.</p></div><br>${btn("Оставить отзыв", `review(${v.id})`, "sec")}` : `<h3>Коммерческие условия</h3><p>Предоплата, отмена, алкогольный сбор и дополнительные услуги уточняются у партнёра. TOYGO не принимает оплату.</p>`}</div><aside class="panel sticky stack"><small>Ориентировочная стоимость</small><h2>от ${fmt(v.price)} <small>${v.cat === 0 ? "/ гость" : "/ пакет"}</small></h2>${field("Ресурс", `<select><option>${v.resource}</option></select>`)}${field("Дата мероприятия", input("ds", S.date, "date", "onchange=\"set('date',this.value)\""))}${tag(S.date ? v.state : "NEEDS_CHECK")}${btn("Оставить заявку", `startLead([${v.id}])`, "", "mail")}${btn("Добавить в Мой той", `selectOffer(${v.id})`, "sec", "plus")}<div class="notice">${I("shield")} Контакт партнёра доступен после отправки заявки. Это не мгновенная бронь.</div></aside></div>`;
 }
 function resource(v) {
@@ -1614,6 +1658,8 @@ function render() {
       ? header() + `<main class="wrap">${body}</main>` + footer()
       : workspace()) + demo();
   enhanceControls(document.getElementById("app"));
+  initCatalogMap();
+  if (S.role === "admin" && S.page === "partners" && typeof loadPartnerApplicationsAdmin === "function") loadPartnerApplicationsAdmin();
   const calendar = document.getElementById("availability-calendar");
   if (calendar)
     showDatePicker(document.getElementById("availability-date"), calendar);
@@ -1748,7 +1794,7 @@ if(k==='reviews')filters+=a18Select(k,'rating',[['ALL','Все оценки'],..
 if(k==='users')filters+=a18Select(k,'role',[['ALL','Все роли'],...Object.entries(a18Roles)],'Роль');
 if(k==='leads'||k==='history'){const events=[...new Set(all.map(r=>a18Event(r,k)).filter(Boolean))].sort();filters+=a18Select(k,'event',[['ALL','Все события'],...events.map(x=>[x,x==='__audit__'?'Действия аудита':x])],'Тип события');}
 if(['leads','history','audit'].includes(k))filters+=a18DateButton(k);
-return title(...a17Titles[k],k==='categories'?btn('Добавить категорию',"a17Open('categories',-1)",'','plus'):'')+`<div class="a17-toolbar a18-toolbar"><label class="a17-search">${I('search')}<input type="search" aria-label="Поиск" placeholder="Поиск" value="${esc(f.q)}" oninput="a17SetFilter('${k}','q',this.value)"></label><div class="a18-filter-group">${filters}<button class="p16-reset-icon" aria-label="Сбросить фильтры" title="Сбросить фильтры" onclick="a17Reset('${k}')">${I('reset')}</button></div></div><div id="a17-results">${a17Results(k)}</div>`;}
+return title(...a17Titles[k],k==='categories'?btn('Добавить категорию',"a17Open('categories',-1)",'','plus'):'')+`<div class="a17-toolbar a18-toolbar"><label class="a17-search">${I('search')}<input type="search" aria-label="Поиск" placeholder="Поиск" value="${esc(f.q)}" oninput="a17SetFilter('${k}','q',this.value)"></label><div class="a18-filter-group">${filters}<button class="p16-reset-icon" aria-label="Сбросить фильтры" title="Сбросить фильтры" onclick="a17Reset('${k}')">${I('reset')}</button></div></div><div id="a17-results">${a17Results(k)}</div>${k === 'partners' && typeof partnerApplicationsAdmin === 'function' ? partnerApplicationsAdmin() : ""}`;}
 function a17PlanCards(rows){if(!rows.length)return emptyPartner14('wallet','Нет тарифов','Измените условия поиска.');return `<div class="p15-plans a17-plan-cards">${rows.map(r=>`<article class="p15-panel p15-plan"><div class="row between"><span class="p14-package-icon">${I('wallet')}</span>${a17Badge(r.status)}</div><h2>${esc(r.name)}</h2><p>${esc(r.desc||'')}</p><div class="p15-plan-price">${fmt(r.price)}<small> / мес.</small></div><div class="p15-plan-features">${r.features.split('\n').filter(Boolean).map(f=>`<div>${I('check')}<span>${esc(f)}</span></div>`).join('')}</div><div class="p15-help">Квота: ${esc(r.quota||'Не утверждена')}</div>${btn('Настроить',`a17Open('plan',${a17Rows('plan').findIndex(x=>x.id===r.id)})`,'sec','edit')}</article>`).join('')}</div>`;}
 function a17Facts(pairs){return `<div class="a17-facts">${pairs.map(([k,v])=>`<div><small>${k}</small><strong>${esc(v||'—')}</strong></div>`).join('')}</div>`;}
 function a17EditField(label,k,value,type='text'){return field(label,input('a17-'+k,value,type,type==='number'?'min="0" step="1"':'maxlength="200"'));}
