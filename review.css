@@ -30,6 +30,7 @@ body:has(#dr-root .dr-reg:not([hidden])) { overflow: hidden; }
 body:has(#dr-root .dr-layer:not([hidden])) :is(.object-sidebar__body, .modal, .notification-list, .notification-popup),
 body:has(#dr-root .dr-reg:not([hidden])) :is(.object-sidebar__body, .modal, .notification-list, .notification-popup) { overflow: hidden; }
 #dr-root .dr-body { min-height: 0; overscroll-behavior: contain; }
+#dr-root #dr-login button[type="submit"] { display: block; margin-left: auto; }
 
 /* Keep review controls clear of dialog and sidebar actions. */
 body:has(.object-sidebar, .modalback, .notification-sidebar) #dr-root .dr-fab { left: 16px; right: auto; }

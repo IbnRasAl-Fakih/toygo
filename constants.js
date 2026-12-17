@@ -68,8 +68,9 @@ const cats = [
   ["Залы", "hall", "#eee8ff", "#6940e9"],
   ["Агентства", "users", "#ddf7ec", "#14794b"],
   ["Ведущие", "mic", "#ffe5de", "#bd450f"],
-  ["Фото и видео", "camera", "#fff0cc", "#a26400"],
+  ["Фото", "camera", "#fff0cc", "#a26400"],
   ["Декор", "flower", "#fce5ef", "#ba356b"],
+  ["Видео", "camera", "#e3edff", "#345ca1"],
 ];
 
 const venues = [
@@ -77,21 +78,25 @@ const venues = [
     id: 1, name: "Kuanysh Grand Hall", cat: 0, img: null,
     district: "Медеуский", address: "ул. Хаби Халиуллина, 210/2",
     lat: 43.293739, lng: 77.018363,
-    rating: 0, reviews: 0, price: 10000, cap: 400,
+    rating: null, reviews: null, price: 10000, cap: 400,
     resource: "Банкетный зал", state: "NEEDS_CHECK", realVenue: true,
+    real: true, city: "Алматы", unit: "гость",
+    sourceCheck: "Сохранено из предоставленного проекта", contactStatus: "Уточнить на сайте площадки", photoStatus: "Фото не предоставлено",
     source: "https://banqet.kz/vendors/kuanysh-grand-hall",
-    about: "Банкетный зал в Медеуском районе. Вместимость и стоимость указаны по открытым источникам; актуальные условия уточняйте у площадки.",
+    about: "Банкетный зал в Медеуском районе.",
   },
   {
     id: 2, name: "Parasat", cat: 0, img: null,
     district: "Алмалинский", address: "ул. Жамбыла, 154",
     lat: 43.2458, lng: 76.9169,
-    rating: 0, reviews: 0, price: 19500, cap: 300,
+    rating: null, reviews: null, price: 19500, cap: 300,
     resource: "Банкетный зал", state: "NEEDS_CHECK", realVenue: true,
+    real: true, city: "Алматы", unit: "гость",
+    sourceCheck: "Сохранено из предоставленного проекта", contactStatus: "Уточнить на сайте площадки", photoStatus: "Фото не предоставлено",
     source: "https://alqagroup.kz/banketnyj-zal-parasat-v-almaty",
-    about: "Банкетный зал в центре Алматы. Вместимость и стоимость указаны по открытым источникам; актуальные условия уточняйте у площадки.",
+    about: "Банкетный зал в центре Алматы.",
   },
-  ...cats.slice(1).flatMap((c, i) => [
+  ...cats.slice(1, 5).flatMap((c, i) => [
     {
       id: 10 + i * 2,
       name: [
@@ -132,6 +137,7 @@ const initial = {
   role: "client",
   page: "home",
   cat: 0,
+  city: "Алматы",
   date: "2027-06-20",
   guests: 150,
   event: "Свадьба",
@@ -239,7 +245,7 @@ const pnav = [
   ["leads", "mail", "Лиды"],
   ["calendar", "calendar", "Календарь"],
   ["listings", "hall", "Карточки"],
-  ["resources", "list", "Ресурсы и залы"],
+  ["resources", "list", "Ресурсы"],
   ["packages", "wallet", "Пакеты и цены"],
   ["reviews", "star", "Отзывы"],
   ["analytics", "chart", "Аналитика"],

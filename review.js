@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const {url: URL, publishableKey: KEY} = window.TOYGO_REVIEW_CONFIG;
+const {url: URL} = window.TOYGO_REVIEW_CONFIG;
 const bucket = 'review-attachments';
 const objects = [
  {key:'client.home.hero',role:'client',page:'home',selector:'.home-hero',name:'Главный баннер',path:'Клиент / Главная'},
@@ -53,7 +53,7 @@ window.addEventListener('scroll',()=>schedule(),true);window.addEventListener('r
 function choose(n){currentObject=describe(n);ancestors=[];let p=n.nodeType===3?n.parentElement:n.parentElement;while(p&&p!==document.body&&ancestors.length<16){if(visible(p))ancestors.push(describe(p));p=p.parentElement;}openObject(currentObject);}
 document.addEventListener('click',ev=>{if(!active||!layer.hidden||root.contains(ev.target))return;const n=ev.detail===0?ev.target:atPoint(ev.clientX,ev.clientY);if(!n||!visible(n))return;ev.preventDefault();ev.stopImmediatePropagation();choose(n);},true);
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!layer.hidden){ev.preventDefault();ev.stopImmediatePropagation();if(!working)close();}else if(ev.key==='Escape'&&!reg.hidden){ev.preventDefault();ev.stopImmediatePropagation();hideRegistry();}else if(ev.key==='Escape'&&active){ev.preventDefault();ev.stopImmediatePropagation();mode(false);}else if(active&&layer.hidden&&!root.contains(ev.target)&&['Enter',' '].includes(ev.key)&&visible(ev.target)){ev.preventDefault();ev.stopImmediatePropagation();choose(ev.target);}},true);
-function connect(){if(!window.supabase?.createClient)throw Error('Не удалось загрузить библиотеку Supabase. Проверьте интернет.');if(!api){api=window.supabase.createClient(URL,KEY,{auth:{detectSessionInUrl:false,storageKey:'toygo-review-auth-v1'}});api.auth.onAuthStateChange?.((event)=>{if(event==='SIGNED_OUT'){queueMicrotask(()=>{const wasOpen=!layer.hidden||!reg.hidden||active;resetReviewSession();if(wasOpen)login('Сессия завершена. Войдите снова.');});}});}return api;}
+function connect(){if(!window.supabase?.createClient)throw Error('Не удалось загрузить библиотеку Supabase. Проверьте интернет.');if(!api){api=toygoSupabase();api.auth.onAuthStateChange?.((event)=>{if(event==='SIGNED_OUT'){queueMicrotask(()=>{const wasOpen=!layer.hidden||!reg.hidden||active;resetReviewSession();if(wasOpen)login('Сессия завершена. Войдите снова.');});}});}return api;}
 async function loadMember(){const a=connect();const session=await checked(a.auth.getSession());if(!session.session)return null;const {user}=await checked(a.auth.getUser());const m=await checked(a.from('reviewers').select('id,display_name,role,is_active').eq('id',user.id).maybeSingle());if(!m?.is_active)throw Error('Учётная запись не добавлена в reviewers или отключена. Обратитесь к администратору ревью.');return m;}
 function resetReviewSession(){member=null;registry=[];issues=[];regRows=[];regFiltered=[];regState={};selected=null;currentObject=null;ancestors=[];hideRegistry();mode(false);close();}
 async function requireMember(){const prior=member?.id;let fresh;try{fresh=await loadMember();}catch(err){resetReviewSession();login(errorText(err));throw err;}if(!fresh||fresh.id!==prior){resetReviewSession();login('Сессия завершена или изменилась. Войдите снова.');throw Error('Сессия изменилась.');}member=fresh;return fresh;}
