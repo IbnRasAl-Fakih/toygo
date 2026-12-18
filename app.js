@@ -61,7 +61,7 @@ const select = (id, opts, value, more = "") =>
 const get = (id) => document.getElementById(id)?.value;
 function save() {
   try {
-    localStorage.setItem("toygo-demo-v2", JSON.stringify(S));
+    localStorage.setItem("toygo-demo-v2", JSON.stringify({...S,user:null}));
   } catch {}
 }
 function dismissToast() {
@@ -609,13 +609,12 @@ document.addEventListener("keydown", (e) => {
 });
 function auth() {
   closeProfile();
-  const digits = (S.user?.phone || "").replace(/\D/g, "").replace(/^7(?=\d{10}$)/, "");
   openModal(
-    "Вход в TOYGO",
-    `<p class="auth-description">Введите тестовый номер. Реальное SMS не отправляется.</p><form onsubmit="event.preventDefault();authCode()" novalidate>${field("Номер телефона", `<span class="phone-control"><span class="phone-prefix" aria-hidden="true">+7</span>${input("phone", formatPhone(digits), "tel", 'inputmode="numeric" autocomplete="tel-national" maxlength="13" placeholder="700 123 45 67" aria-label="Номер телефона после +7" oninput="maskPhone(this,event)" onpaste="pastePhone(event,this)"')}</span>`)}<div class="check auth-consent"><input type="checkbox" id="consent" aria-labelledby="consent-text consent-terms"><span><label id="consent-text" for="consent">Принимаю</label> <a id="consent-terms" class="auth-legal-link" href="#legal" onclick="event.preventDefault();closeModal();go('legal');document.getElementById('legal-data').scrollIntoView({block:'start'})">условия обработки данных</a> <label for="consent">(демо)</label></span></div><div class="auth-actions"><button type="submit" class="btn">Получить код ${I("arrow")}</button></div></form>`,
+    "Вход и регистрация",
+    `<p class="auth-description">Отправим код на почту. При первом входе создадим аккаунт.</p><form onsubmit="event.preventDefault();authCode()">${field("Электронная почта", '<input type="email" id="customer-email" required maxlength="254" autocomplete="email" placeholder="name@example.com">')}<div class="check auth-consent"><input type="checkbox" id="consent" aria-labelledby="consent-text consent-terms"><span><label id="consent-text" for="consent">Принимаю</label> <a id="consent-terms" class="auth-legal-link" href="#legal" onclick="event.preventDefault();closeModal();go('legal');document.getElementById('legal-data').scrollIntoView({block:'start'})">условия обработки данных</a></span></div><div class="auth-actions"><button type="submit" class="btn" id="email-send">Получить код ${I("arrow")}</button></div></form>`,
     "auth-modal",
   );
-  document.getElementById("phone").focus();
+  document.getElementById("customer-email").focus();
 }
 function formatPhone(value) {
   const d = String(value || "").replace(/[^0-9]/g, "").slice(0,10);
@@ -662,30 +661,79 @@ function pasteDigits(event, el, max, phone = false) {
   }
   cleanDigits(el,max);
 }
-let authPhone = "";
-function authCode() {
-  const digits = (get("phone") || "").replace(/[^0-9]/g, "");
-  if (!/^\d{10}$/.test(digits)) {
-    document.getElementById("phone").focus();
-    return toast("Введите 10 цифр после +7", "error");
+let customerClient, customerEmail = "", otpBusy = false, resendAfter = 0;
+function customerAuth() {
+  const cfg = window.TOYGO_REVIEW_CONFIG;
+  if (!cfg?.url || !window.supabase?.createClient) throw Error("Auth unavailable");
+  if (!customerClient) {
+    customerClient = window.supabase.createClient(cfg.url, cfg.publishableKey, {
+      auth:{storageKey:"toygo-customer-v1",detectSessionInUrl:false}
+    });
+    customerClient.auth.onAuthStateChange((event, session) => {
+      const user = session?.user;
+      const next = user?.email_confirmed_at && user.email ? {id:user.id,email:user.email,name:"Клиент TOYGO"} : null;
+      if (next?.id === S.user?.id && next?.email === S.user?.email) return;
+      S.user = next;
+      if (!otpBusy) { closeProfile(); render(); }
+    });
   }
-  if (!document.getElementById("consent").checked) {
-    document.getElementById("consent").focus();
-    return toast("Подтвердите согласие", "error");
+  return customerClient.auth;
+}
+window.addEventListener("load",()=>{try { customerAuth(); } catch {}});
+function authError(error, verification=false) {
+  if (error?.status===429) return "Слишком много запросов. Повторите позже.";
+  if (error?.code==="signup_disabled") return "Регистрация временно закрыта.";
+  if (error?.code==="otp_expired" || (verification && error?.status===403)) return "Код неверный или истёк. Проверьте последнее письмо.";
+  return verification ? "Не удалось проверить код. Повторите попытку." : "Письмо не отправлено. Проверьте адрес и попробуйте позже.";
+}
+async function authCode(repeat=false) {
+  const el = document.getElementById(repeat ? "otp" : "customer-email");
+  if (!el || otpBusy) return;
+  if (!repeat && !document.getElementById("consent").checked) return toast("Подтвердите согласие","error");
+  const email = repeat ? customerEmail : el.value.trim().toLowerCase();
+  if (!email || (!repeat && !el.reportValidity())) return;
+  if (email===customerEmail && Date.now()<resendAfter) {
+    if (!repeat) showEmailCode();
+    return toast("Код уже отправлен. Проверьте почту.","info");
   }
-  authPhone = "+7" + digits;
-  openModal(
-    "Подтверждение номера",
-    `<p class="auth-description">Введите 6 цифр из SMS для номера <strong>+7 ${esc(formatPhone(authPhone.slice(2)))}</strong>.</p><div class="auth-demo-note">${I("help")} <span>Тестовый код: <strong>123456</strong></span></div><form onsubmit="event.preventDefault();authVerify()" novalidate><label class="field otp-label" for="otp">Код из SMS</label><div class="otp-control"><div class="otp-cells" aria-hidden="true">${Array.from({length:6},()=>'<span class="otp-cell"></span>').join("")}</div><input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Шестизначный код из SMS" oninput="cleanDigits(this,6)" onpaste="pasteDigits(event,this,6)" onkeyup="syncOtp()" onselect="syncOtp()" onfocus="syncOtp()" onblur="syncOtp()" onclick="syncOtp()"></div><div class="auth-actions"><button id="otp-submit" type="submit" class="btn" disabled>Подтвердить ${I("check")}</button></div></form>`,
+  otpBusy=true;
+  const button=document.getElementById(repeat?"otp-repeat":"email-send");
+  button.disabled=true;
+  el.readOnly=true;
+  try {
+    const {error}=await customerAuth().signInWithOtp({email,options:{shouldCreateUser:true}});
+    if (error) throw error;
+    customerEmail=email;
+    resendAfter=Date.now()+60000;
+    if (el.isConnected) showEmailCode();
+  } catch(error) {
+    if(el.isConnected) toast(authError(error),"error");
+  } finally {
+    otpBusy=false;
+    button.disabled=false;
+    el.readOnly=false;
+  }
+}
+function showEmailCode() {
+  openModal("Проверьте почту",
+    `<p class="auth-description">Введите 6 цифр из письма для <strong>${esc(customerEmail)}</strong>. Если письма нет, проверьте спам.</p><form onsubmit="event.preventDefault();authVerify()" novalidate><label class="field otp-label" for="otp">Код из письма</label><div class="otp-control"><div class="otp-cells" aria-hidden="true">${Array.from({length:6},()=>'<span class="otp-cell"></span>').join("")}</div><input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Шестизначный код из письма" oninput="cleanDigits(this,6)" onpaste="pasteDigits(event,this,6)" onkeyup="syncOtp()" onselect="syncOtp()" onfocus="syncOtp()" onblur="syncOtp()" onclick="syncOtp()"></div><div class="auth-actions"><button id="otp-submit" type="submit" class="btn" disabled>Подтвердить ${I("check")}</button></div></form><div class="row between" style="margin-top:16px"><button class="linkbtn" onclick="auth()">Изменить почту</button><button class="linkbtn" id="otp-repeat" onclick="authCode(true)" disabled>Отправить ещё раз</button></div>`,
     "auth-modal",
   );
   document.getElementById("otp").focus();
-  toast("Демо-код готов к вводу", "info");
+  const button=document.getElementById("otp-repeat");
+  function tick(){
+    if(!button.isConnected) return;
+    const left=Math.ceil((resendAfter-Date.now())/1000);
+    button.disabled=left>0;
+    button.textContent=left>0 ? "Повторить через "+left+" с" : "Отправить ещё раз";
+    if(left>0) setTimeout(tick,1000);
+  }
+  tick();
 }
 function syncOtp() {
   const el = document.getElementById("otp");
   if (!el) return;
-  document.getElementById("otp-submit").disabled = !/^\d{6}$/.test(el.value);
+  document.getElementById("otp-submit").disabled = otpBusy || !/^\d{6}$/.test(el.value);
   const active = Math.min(el.selectionStart ?? el.value.length,5);
   document.querySelectorAll(".otp-cell").forEach((cell,i) => {
     cell.textContent = el.value[i] || "";
@@ -693,19 +741,31 @@ function syncOtp() {
     cell.classList.toggle("active", document.activeElement === el && i === active);
   });
 }
-function authVerify() {
-  if (!/^\d{6}$/.test(get("otp") || "")) return;
-  if (get("otp") !== "123456") {
-    document.getElementById("otp").focus();
-    return toast("Неверный тестовый код", "error");
+async function authVerify() {
+  const el=document.getElementById("otp");
+  if (!el || otpBusy || !/^\d{6}$/.test(el.value)) return;
+  otpBusy=true;
+  el.readOnly=true;
+  syncOtp();
+  try {
+    const {data,error}=await customerAuth().verifyOtp({email:customerEmail,token:el.value,type:"email"});
+    if (error || !data?.session || !data?.user?.email_confirmed_at) throw error || Error("No session");
+    S.user={id:data.user.id,email:data.user.email,name:"Клиент TOYGO"};
+    customerEmail="";
+    resendAfter=0;
+    if (!el.isConnected) {render();return;}
+    const action=pendingAction;
+    closeModal();
+    go("home");
+    if (action) action();
+    toast("Вы вошли в аккаунт","success");
+  } catch(error) {
+    if(el.isConnected) {toast(authError(error,true),"error");el.select();}
+  } finally {
+    otpBusy=false;
+    el.readOnly=false;
+    syncOtp();
   }
-  S.user = { phone: authPhone, name: "Демо-клиент" };
-  save();
-  let a = pendingAction;
-  closeModal();
-  go("home");
-  if (a) a();
-  toast("Вы вошли в аккаунт", "success");
 }
 let leadDraft = {};
 function startLead(ids) {
@@ -806,10 +866,16 @@ function openProfile(anchor) {
   anchor.setAttribute("aria-expanded","true");
   const pop = document.createElement("section");
   pop.id = "profile-popup"; pop.className = "profile-popup"; pop.setAttribute("aria-label","Профиль");
-  pop.innerHTML = `<div class="profile-popup__identity"><span class="profile-popup__avatar">${I("user")}</span><div><strong>${esc(S.user.name)}</strong><small>+7 ${esc(formatPhone(S.user.phone.slice(2)))}</small></div></div><div class="profile-popup__actions"><button type="button" onclick="go('leads')">${I("mail")}<span>Мои заявки</span>${I("arrow")}</button><button type="button" class="profile-popup__logout" onclick="logoutProfile()"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m5-12 4 4-4 4m-8-4h12"/></svg><span>Выйти</span></button></div>`;
+  pop.innerHTML = `<div class="profile-popup__identity"><span class="profile-popup__avatar">${I("user")}</span><div><strong>${esc(S.user.name)}</strong><small>${esc(S.user.email)}</small></div></div><div class="profile-popup__actions"><button type="button" onclick="go('leads')">${I("mail")}<span>Мои заявки</span>${I("arrow")}</button><button type="button" class="profile-popup__logout" onclick="logoutProfile()"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m5-12 4 4-4 4m-8-4h12"/></svg><span>Выйти</span></button></div>`;
   document.body.append(pop); positionProfile();
 }
-function logoutProfile() { S.user = null; go("home"); toast("Вы вышли", "success"); }
+async function logoutProfile() {
+  try {
+    const {error}=await customerAuth().signOut({scope:"local"});
+    if(error) throw error;
+    S.user=null; go("home"); toast("Вы вышли","success");
+  } catch { toast("Не удалось выйти. Проверьте соединение.","error"); }
+}
 document.addEventListener("click", e => { if (profileAnchor && !profileAnchor.contains(e.target) && !e.target.closest("#profile-popup")) closeProfile(); });
 window.addEventListener("resize",positionProfile);
 window.addEventListener("scroll",positionProfile,true);
@@ -1255,7 +1321,7 @@ function saveHall(i){
  const rows=structuredClone(hallRows());if(rows.some((h,j)=>j!==i&&h.name.toLocaleLowerCase('ru-RU')===name.toLocaleLowerCase('ru-RU')))return toast('Ресурс с таким названием уже существует','error');
  const data={name,type,capacity,buffer,description:get('hall-description').trim()};if(i<0)rows.push(data);else rows[i]=data;
  const prev=S.halls,prevAudit=S.audit;S.halls=rows;S.audit=[{time:new Date().toLocaleString('ru-RU'),text:(i<0?'Создан ресурс: ':'Изменён ресурс: ')+name},...S.audit];
- try{localStorage.setItem('toygo-demo-v2',JSON.stringify(S));}catch{if(prev===undefined)delete S.halls;else S.halls=prev;S.audit=prevAudit;return toast('Не удалось сохранить ресурс в браузере','error');}
+ try{localStorage.setItem('toygo-demo-v2',JSON.stringify({...S,user:null}));}catch{if(prev===undefined)delete S.halls;else S.halls=prev;S.audit=prevAudit;return toast('Не удалось сохранить ресурс в браузере','error');}
  closeModal();hallType='ALL';render();toast(i<0?'Ресурс добавлен':'Ресурс обновлён','success');
 }
 
@@ -1322,7 +1388,7 @@ function saveListing(id,status) {
   if(previous)Object.assign(previous,data);else S.listings.push(data);
   if(status==='SUBMITTED') {const pending=S.moderation.find(x=>x.listingId===listingId&&x.status==='SUBMITTED');if(pending)pending.name=d.name;else S.moderation.push({id:'M-'+Date.now(),listingId,name:d.name,org:'Grand Hall',status});}
   S.audit.unshift({time:new Date().toLocaleString('ru-RU'),text:'Карточка '+d.name+' → '+status});
-  try{localStorage.setItem('toygo-demo-v2',JSON.stringify(S));}catch{S=JSON.parse(old);return toast('Не хватает места в браузере. Удалите часть фотографий и попробуйте снова.','error');}
+  try{localStorage.setItem('toygo-demo-v2',JSON.stringify({...S,user:null}));}catch{S=JSON.parse(old);return toast('Не хватает места в браузере. Удалите часть фотографий и попробуйте снова.','error');}
   closeModal();listingEditor=null;render();toast(status==='SUBMITTED'?'Карточка отправлена на модерацию':'Черновик сохранён','success');
 }
 
@@ -1690,9 +1756,9 @@ function modSave(id) {
 function legalPage() {
   const sections = [
     ["rules","Правила использования","shield",`<p>TOYGO помогает найти площадки и услуги для мероприятий, сравнить предложения и связаться с партнёрами. В интерактивной версии представлены условные предложения, цены, контакты и сведения о доступности.</p><p>Проверяйте стоимость, свободные даты и условия непосредственно у партнёра. Отправка заявки не является бронированием, договором или оплатой. В демо-версии TOYGO не принимает платежи.</p>`],
-    ["data","Какие данные используются","file",`<p>При использовании прототипа могут сохраняться:</p><ul><li>тестовый номер телефона и имя демо-профиля;</li><li>избранные предложения, сравнения и параметры поиска;</li><li>параметры мероприятий, бюджет, заметки и история заявок;</li><li>статусы заявок и настройки демонстрационного интерфейса;</li><li>карточки партнёра, включая загруженные фотографии и ссылки.</li></ul><p>Не вводите реальные персональные, платёжные или конфиденциальные данные.</p>`],
-    ["use","Как используются данные","users",`<p>Данные нужны для демонстрации входа, персональных списков, планирования мероприятий и обработки заявок. Они сохраняются в локальном хранилище браузера (localStorage), чтобы состояние прототипа восстанавливалось при следующем открытии.</p><p>Тестовый код проверяется в самом интерфейсе. Реальное SMS не отправляется. Заявки и передача контактов партнёру имитируются внутри прототипа; фактической отправки данных внешним партнёрам нет.</p>`],
-    ["manage","Управление и очистка данных","reset",`<p>Выход из профиля завершает демонстрационный сеанс, но не удаляет сохранённые списки и заявки. Чтобы удалить локальные изменения и восстановить исходное состояние, воспользуйтесь кнопкой ниже. Будут сброшены избранное, сравнения, заявки, настройки и демо-профиль в этом браузере.</p><div class="legal-reset">${btn("Очистить демо-данные", "resetDemo()", "danger", "reset")}</div>`],
+    ["data","Какие данные используются","file",`<p>При использовании прототипа могут сохраняться:</p><ul><li>адрес электронной почты в Supabase Auth и данные сессии в браузере;</li><li>избранные предложения, сравнения и параметры поиска;</li><li>параметры мероприятий, бюджет, заметки и история заявок;</li><li>статусы заявок и настройки демонстрационного интерфейса;</li><li>карточки партнёра, включая загруженные фотографии и ссылки.</li></ul><p>Кроме адреса для входа не вводите реальные персональные, платёжные или конфиденциальные данные.</p>`],
+    ["use","Как используются данные","users",`<p>Данные нужны для демонстрации входа, персональных списков, планирования мероприятий и обработки заявок. Они сохраняются в локальном хранилище браузера (localStorage), чтобы состояние прототипа восстанавливалось при следующем открытии.</p><p>Supabase Auth проверяет код и хранит аккаунт. Адрес передаётся почтовому сервису для доставки письма. Заявки и передача контактов партнёру имитируются внутри прототипа; фактической отправки данных внешним партнёрам нет.</p>`],
+    ["manage","Управление и очистка данных","reset",`<p>Выход из профиля завершает сеанс на этом устройстве, но не удаляет сохранённые списки и заявки. Чтобы удалить локальные изменения и восстановить исходное состояние, воспользуйтесь кнопкой ниже. Будут сброшены избранное, сравнения, заявки, настройки в этом браузере. Аккаунт и сеанс входа сохранятся.</p><div class="legal-reset">${btn("Очистить демо-данные", "resetDemo()", "danger", "reset")}</div>`],
     ["help","Вопросы и поддержка","help",`<p>Ознакомьтесь с разделом помощи, чтобы узнать, как искать предложения, отправлять заявки и планировать мероприятие. У прототипа нет действующей службы поддержки или оператора персональных данных, указанного в исходных материалах.</p>${btn("Перейти в раздел помощи", "go('help')", "sec", "arrow")}`],
   ];
   return `<div class="legal-page"><div class="legal-breadcrumb"><button onclick="go('home')">Главная</button><span>/</span><span>Правила и данные</span></div><header class="legal-hero"><div><span class="eyebrow">TOYGO · Доверие и прозрачность</span><h1>Правила и данные</h1><p>Как работает сервис, какие данные сохраняются и как вы можете ими управлять.</p></div><span class="legal-hero__icon">${I("shield")}</span></header><div class="legal-demo-note">${I("help")}<div><strong>Демонстрационная версия</strong><p>Этот раздел описывает работу текущего прототипа. Для запуска реального сервиса потребуются утверждённые условия и политика обработки персональных данных.</p></div></div><div class="legal-layout"><nav class="legal-nav" aria-label="Содержание"><strong>Содержание</strong>${sections.map(([id,title,ic])=>`<button onclick="document.getElementById('legal-${id}').scrollIntoView({behavior:'smooth',block:'start'})">${I(ic)}<span>${title}</span></button>`).join("")}</nav><div class="legal-content">${sections.map(([id,title,ic,body],i)=>`<section id="legal-${id}" class="legal-section"><div class="legal-section__heading"><span>${String(i+1).padStart(2,"0")}</span><h2>${title}</h2></div>${body}</section>`).join("")}</div></div></div>`;
@@ -1759,7 +1825,7 @@ function render() {
 }
 function resetDemo() {
   if (!confirm("Сбросить все демонстрационные изменения?")) return;
-  S = structuredClone(initial);
+  S = {...structuredClone(initial),user:S.user};
   listingFilter="ALL"; hallType="ALL";
   packageFilter14=reviewFilter14=reviewRating14=reviewType14="ALL";
   analyticsMonth15=teamFilter15="ALL"; feedbackScore15=null; Object.keys(a17Filters).forEach(k=>delete a17Filters[k]); analyticsPeriod16={from:"",to:"",mode:"month"}; partnerNavCollapsed16=false; partnerNavMobile16=false; try{localStorage.removeItem("toygo-partner-nav16")}catch(e){};
@@ -1918,6 +1984,7 @@ function a17SaveSettings(){const n=Object.fromEntries(['hor','batch','comp'].map
 function a17Toggle(k){const o={hor:18,batch:5,comp:4,public:true,billing:false,...S.adminSettings};o[k]=!o[k];savePartnerData14('adminSettings',o,'Настройка сохранена');}
 function admin17(){if(S.page==='overview')return a17Overview();if(S.page==='analytics')return a17Analytics();if(S.page==='settings')return a17Settings();return a17Titles[S.page]?a17List(S.page):a17Overview();}
 
+S.user=null;
 render();
 
 // Close the extra filters when clicking outside, including while custom menus are open.
