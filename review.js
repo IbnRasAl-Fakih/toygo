@@ -2,6 +2,25 @@
 'use strict';
 const {url: URL} = window.TOYGO_REVIEW_CONFIG;
 const bucket = 'review-attachments';
+const favicon = document.querySelector('link[rel~="icon"]') || document.createElement('link');
+favicon.rel = 'icon';
+favicon.type = 'image/svg+xml';
+favicon.href = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#6940e9"/><path fill="#fff" d="M14 16h36v8H36v25h-8V24H14z"/></svg>');
+if (!favicon.isConnected) document.head.append(favicon);
+const authStyle=document.createElement('style');
+authStyle.textContent=`
+#dr-root .dr-auth{display:grid;gap:18px}
+#dr-root .dr-auth__intro{color:#786e8b;margin:0;font-size:14px}
+#dr-root .dr-auth label{margin:0;font-size:13px;letter-spacing:.01em}
+#dr-root .dr-auth input{height:50px;margin-top:8px;padding:0 14px;border-color:#e3dfeb;outline:none}
+#dr-root .dr-auth input:focus{border-color:#6940e9;box-shadow:0 0 0 3px #6940e91c}
+#dr-root .dr-auth-submit{width:100%;min-height:50px}
+#dr-root .dr-auth-alt{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+#dr-root .dr-auth-alt button{color:#6940e9;border:0;background:transparent;padding:3px 0;font-weight:600;font-size:13px}
+#dr-root .dr-auth-alt button:disabled{opacity:.55;cursor:default}
+#dr-root .dr-auth-code input{font-size:22px;font-weight:700;letter-spacing:.2em;text-align:center}
+`;
+document.head.append(authStyle);
 const objects = [
  {key:'client.home.hero',role:'client',page:'home',selector:'.home-hero',name:'Главный баннер',path:'Клиент / Главная'},
  {key:'partner.leads.table',role:'partner',page:'leads',selector:'.lead-list, .lead-board',name:'Список заявок',path:'Партнёр / Лиды'},
@@ -54,20 +73,20 @@ function choose(n){currentObject=describe(n);ancestors=[];let p=n.nodeType===3?n
 document.addEventListener('click',ev=>{if(!active||!layer.hidden||root.contains(ev.target))return;const n=ev.detail===0?ev.target:atPoint(ev.clientX,ev.clientY);if(!n||!visible(n))return;ev.preventDefault();ev.stopImmediatePropagation();choose(n);},true);
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!layer.hidden){ev.preventDefault();ev.stopImmediatePropagation();if(!working)close();}else if(ev.key==='Escape'&&!reg.hidden){ev.preventDefault();ev.stopImmediatePropagation();hideRegistry();}else if(ev.key==='Escape'&&active){ev.preventDefault();ev.stopImmediatePropagation();mode(false);}else if(active&&layer.hidden&&!root.contains(ev.target)&&['Enter',' '].includes(ev.key)&&visible(ev.target)){ev.preventDefault();ev.stopImmediatePropagation();choose(ev.target);}},true);
 function connect(){if(!window.supabase?.createClient)throw Error('Не удалось загрузить библиотеку Supabase. Проверьте интернет.');if(!api){api=toygoSupabase();api.auth.onAuthStateChange?.((event)=>{if(event==='SIGNED_OUT'){queueMicrotask(()=>{const wasOpen=!layer.hidden||!reg.hidden||active;resetReviewSession();if(wasOpen)login('Сессия завершена. Войдите снова.');});}});}return api;}
-async function loadMember(){const a=connect();const session=await checked(a.auth.getSession());if(!session.session)return null;const {user}=await checked(a.auth.getUser());const m=await checked(a.from('reviewers').select('id,display_name,role,is_active').eq('id',user.id).maybeSingle());if(!m?.is_active)throw Error('Почта подтверждена, но доступ к ревью ещё не предоставлен или отключён. Свяжитесь с администратором проекта.');return m;}
+async function loadMember(){const a=connect();const session=await checked(a.auth.getSession());if(!session.session)return null;const {user}=await checked(a.auth.getUser());const active=await checked(a.rpc('review_join'));if(!active)throw Error('Доступ к ревью отключён. Обратитесь к администратору.');const m=await checked(a.from('reviewers').select('id,display_name,role,is_active').eq('id',user.id).maybeSingle());if(!m?.is_active)throw Error('Не удалось получить доступ к ревью. Обратитесь к администратору.');return m;}
 function resetReviewSession(){member=null;registry=[];issues=[];regRows=[];regFiltered=[];regState={};selected=null;currentObject=null;ancestors=[];hideRegistry();mode(false);close();}
 async function requireMember(){const prior=member?.id;let fresh;try{fresh=await loadMember();}catch(err){resetReviewSession();login(errorText(err));throw err;}if(!fresh||fresh.id!==prior){resetReviewSession();login('Сессия завершена или изменилась. Войдите снова.');throw Error('Сессия изменилась.');}member=fresh;return fresh;}
 let reviewOtpEmail='', reviewOtpName='', reviewOtpNext=0;
 function login(note=''){
-  show('Ревью дизайна',`<p>Войдите или зарегистрируйтесь, чтобы оставить замечания к дизайну.</p>${note?`<div class="dr-message error">${e(note)}</div>`:''}
-  <form id="dr-email"><label>Ваше имя<input name="display_name" required maxlength="100" autocomplete="name" placeholder="Как к вам обращаться"></label><label>Электронная почта<input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="name@example.com"></label><p class="dr-muted">После подтверждения почты администратор предоставит доступ к ревью.</p><button class="dr-primary dr-auth-submit" style="width:100%" type="submit">Получить код</button></form>
+  show('Ревью дизайна',`<p class="dr-auth__intro">Войдите, чтобы оставить замечания.</p>${note?`<div class="dr-message error">${e(note)}</div>`:''}
+  <form id="dr-email" class="dr-auth"><label>Ваше имя<input name="display_name" required maxlength="100" autocomplete="name" placeholder="Как к вам обращаться"></label><label>Электронная почта<input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="name@example.com"></label><button class="dr-primary dr-auth-submit" type="submit">Получить код</button></form>
   <div class="dr-auth-alt"><button type="button" data-act="password-login">Войти с паролем</button><button type="button" data-act="auth-switch">Сменить аккаунт</button></div>`);
 }
 function passwordLogin(){
-  show('Вход с паролем',`<form id="dr-login"><label>Электронная почта<input type="email" name="email" required autocomplete="username"></label><label>Пароль<input type="password" name="password" required autocomplete="current-password"></label><button class="dr-primary dr-auth-submit" style="width:100%" type="submit">Войти</button></form><div class="dr-auth-alt"><button type="button" data-act="email-login">Войти по коду</button></div>`);
+  show('Вход с паролем',`<form id="dr-login" class="dr-auth"><label>Электронная почта<input type="email" name="email" required autocomplete="username"></label><label>Пароль<input type="password" name="password" required autocomplete="current-password"></label><button class="dr-primary dr-auth-submit" type="submit">Войти</button></form><div class="dr-auth-alt"><button type="button" data-act="email-login">Войти по коду</button></div>`);
 }
 function codeForm(){
-  show('Код из письма',`<p>Введите шестизначный код, отправленный на <strong>${e(reviewOtpEmail)}</strong>. Проверьте папку «Спам», если письма нет.</p><form id="dr-otp"><label>Код подтверждения<input type="text" name="token" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000"></label><button class="dr-primary dr-auth-submit" style="width:100%" type="submit">Подтвердить</button></form><div class="dr-auth-alt"><button type="button" data-act="email-login">Изменить почту</button><button type="button" id="dr-otp-resend" data-act="otp-resend">Отправить ещё раз</button></div>`);
+  show('Код из письма',`<p>Введите шестизначный код, отправленный на <strong>${e(reviewOtpEmail)}</strong>. </p><form id="dr-otp" class="dr-auth dr-auth-code"><label>Код подтверждения<input type="text" name="token" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000"></label><button class="dr-primary dr-auth-submit" type="submit">Подтвердить</button></form><div class="dr-auth-alt"><button type="button" data-act="email-login">Изменить почту</button><button type="button" id="dr-otp-resend" data-act="otp-resend">Отправить ещё раз</button></div>`);
   const button=$('#dr-otp-resend');
   function tick(){if(!button.isConnected)return;const left=Math.ceil((reviewOtpNext-Date.now())/1000);button.disabled=left>0;button.textContent=left>0?'Повторить через '+left+' с':'Отправить ещё раз';if(left>0)setTimeout(tick,1000);}
   tick();
