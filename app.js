@@ -1990,12 +1990,8 @@ render();
 document.addEventListener("click", (event) => {
   const details = document.querySelector(".catalog-filter__more[open]");
   if (!details || details.contains(event.target)) return;
-  if (
-    event.target.closest(".control-popup") &&
-    controlTrigger &&
-    details.contains(controlTrigger)
-  )
-    return;
+  // Picking an option removes its menu before this runs, so only the menu itself can be checked.
+  if (event.target.closest(".control-popup")) return;
   details.open = false;
 });
 

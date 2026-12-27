@@ -18,7 +18,7 @@ function positionControlPopup() {
   const width = Math.min(
     Math.max(
       rect.width,
-      controlPopup.classList.contains("date-popup") ? 290 : 220,
+      controlPopup.classList.contains("date-popup") ? 290 : controlPopup.classList.contains("lang-menu") ? 160 : 220,
     ),
     window.innerWidth - 24,
   );

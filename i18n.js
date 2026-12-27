@@ -665,7 +665,7 @@ function translateText(text) {
   return text;
 }
 // Service tools (review panel, prototype control) and pages without a translation stay in Russian.
-const untranslated = "script, style, #dr-root, [id^='dr-'], .demo-control, .legal-page, .partner-landing, .lang-switch";
+const untranslated = "script, style, #dr-root, [id^='dr-'], .demo-control, .legal-page, .partner-landing, .lang-switch, .lang-menu";
 function kazakh() { return S.lang === "kk" && S.role === "client"; }
 function translateTree(root) {
   if (root.nodeType === 3) {
@@ -680,14 +680,70 @@ function translateTree(root) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) translateTree(walker.currentNode);
 }
+// Each language is named in itself, so people find their own whatever the site shows now.
+const languages = [
+  { code: "ru", short: "Рус", name: "Русский", label: "Язык сайта" },
+  { code: "kk", short: "Қаз", name: "Қазақша", label: "Сайт тілі" },
+];
+function currentLanguage() { return languages.find((l) => l.code === S.lang) || languages[0]; }
 function langSwitch() {
-  const kk = S.lang === "kk";
-  return `<button class="lang-switch" lang="${kk ? "ru" : "kk"}" title="${kk ? "Перейти на русский" : "Қазақ тіліне ауысу"}" onclick="setLang('${kk ? "ru" : "kk"}')">${kk ? "Рус" : "Қаз"}</button>`;
+  const now = currentLanguage(), label = `${now.label}: ${now.name}`;
+  return `<button type="button" class="lang-switch" lang="${now.code}" title="${label}" aria-label="${label}" aria-haspopup="listbox" aria-expanded="false" onclick="openLangMenu(this)">${now.short}<span class="custom-control__chevron" aria-hidden="true"></span></button>`;
+}
+function openLangMenu(trigger) {
+  if (controlTrigger === trigger) return closeControlPopup(true);
+  closeControlPopup();
+  const now = currentLanguage();
+  controlTrigger = trigger;
+  trigger.setAttribute("aria-expanded", "true");
+  controlPopup = document.createElement("div");
+  controlPopup.className = "control-popup select-popup lang-menu";
+  controlPopup.setAttribute("role", "listbox");
+  controlPopup.setAttribute("aria-label", now.label);
+  for (const l of languages) {
+    const option = makeButton("select-popup__option", l.name);
+    option.lang = l.code;
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", String(l === now));
+    if (l === now) option.insertAdjacentHTML("beforeend", I("check"));
+    option.onclick = () => setLang(l.code);
+    controlPopup.append(option);
+  }
+  document.body.append(controlPopup);
+  positionControlPopup();
+  controlPopup.querySelector('[aria-selected="true"]').focus();
+}
+// Changing the language redraws the page: keep what was typed but not applied yet, such as catalogue filters.
+function keepDrafts() {
+  const app = document.getElementById("app"), fields = () => app.querySelectorAll("input[id], select[id], textarea[id], input[data-perk]");
+  const key = (el) => el.id || "perk:" + el.dataset.perk, isCheck = (el) => el.type === "checkbox" || el.type === "radio";
+  const values = new Map([...fields()].map((el) => [key(el), isCheck(el) ? el.checked : el.value]));
+  const opened = [...app.querySelectorAll("details")].map((el) => el.open);
+  return () => {
+    for (const el of fields()) {
+      const value = values.get(key(el)), prop = isCheck(el) ? "checked" : "value";
+      if (value === undefined || el[prop] === value) continue;
+      el[prop] = value;
+      // Refresh the label of a custom list or date without running the page's own handler.
+      const handler = el.onchange;
+      el.onchange = null;
+      el.dispatchEvent(new Event("change"));
+      el.onchange = handler;
+    }
+    const details = [...app.querySelectorAll("details")];
+    if (details.length === opened.length) details.forEach((el, i) => { el.open = opened[i]; });
+  };
 }
 function setLang(lang) {
+  const changed = lang !== currentLanguage().code && languages.some((l) => l.code === lang);
+  if (!changed) return closeControlPopup(true);
+  const top = window.scrollY, restore = keepDrafts();
   S.lang = lang;
   save();
   render();
+  restore();
+  window.scrollTo({ top, behavior: "instant" });
+  document.querySelector(".lang-switch")?.focus({ preventScroll: true });
 }
 function untranslatedNote() {
   return kazakh() && ["legal", "join"].includes(S.page) ? '<p class="lang-note">Бұл бет әзірге тек орыс тілінде.</p>' : "";

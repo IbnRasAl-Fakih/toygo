@@ -5507,8 +5507,11 @@ body.quiet { --bg: #faf7f0; --surface: #f2ece0; --field: #fdfbf6; --line: #e0d7c
 .select-popup { max-height: min(264px, 60vh); }
 .select-popup__option { font-size: 13px; }
 /* Language switch */
-.lang-switch { padding: 6px 4px; color: var(--ink); font-size: 14px; font-weight: 650; }
-.lang-switch:hover { color: var(--p); }
+.lang-switch { display: inline-flex; align-items: center; gap: 7px; padding: 6px 4px; color: var(--ink); font-size: 14px; font-weight: 650; }
+.lang-switch:hover, .lang-switch[aria-expanded="true"] { color: var(--p); }
+.lang-switch .custom-control__chevron { width: 7px; height: 7px; border-color: currentColor; }
+.lang-menu .select-popup__option { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.lang-menu .ic { flex: none; width: 17px; height: 17px; }
 .lang-note { margin-bottom: 18px; color: var(--muted); }
 /* Hall page gallery with arrows */
 .detailhero .slides { display: block; height: 100%; overflow: hidden; }
