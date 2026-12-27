@@ -9,13 +9,15 @@ const partnerIcons = {
   catering: '<path d="M3 16h18M5 14a7 7 0 0 1 14 0M12 5V3M3 19h18"/>',
   music:
     '<path d="M10 17V5l9-2v12M10 8l9-2"/><ellipse cx="7" cy="17" rx="3" ry="2"/><ellipse cx="16" cy="15" rx="3" ry="2"/>',
-  target:
-    '<circle cx="11" cy="13" r="8"/><circle cx="11" cy="13" r="4"/><path d="m11 13 8-8m-3 0 1-3h4l-1 4-3 1"/>',
-  clear: '<path d="M4 7 12 3l8 4-8 4-8-4Zm0 5 8 4 8-4M4 17l8 4 8-4"/>',
-  dates:
-    '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m3 0h1M7 17h2m3 0h2"/>',
-  growth:
-    '<path d="M4 20V12m5 8V8m5 12V10m5 10V4"/><path d="m3 9 5-4 5 2 7-5"/>',
+  clients:
+    '<circle cx="7.3" cy="7.5" r="3.5"/><circle cx="16.9" cy="8" r="3"/><path d="M1.3 20.2a6 6 0 0 1 12 0M16 14.1h1.4a5 5 0 0 1 5 5"/>',
+  aim: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  schedule:
+    '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4m8-4v4M3 10h18M9 16l2 2 4-4"/>',
+  time: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l-2.7 2.8"/>',
+  reputation:
+    '<path d="m8.6 8.1 2.6-5.2a.9.9 0 0 1 1.6 0l2.6 5.2 5.8.9a.9.9 0 0 1 .5 1.5l-4.2 4.1 1 5.7a.9.9 0 0 1-1.3 1L12 18.6l-5.2 2.7a.9.9 0 0 1-1.3-1l1-5.7-4.2-4.1A.9.9 0 0 1 2.8 9Z"/>',
+  trend: '<path d="m3 17 5.6-5.6 4 4L21 7m-6 0h6v6"/>',
 };
 function partnerIcon(name) {
   return partnerIcons[name]
@@ -38,24 +40,34 @@ function partnerPage() {
   ];
   const benefits = [
     [
-      "target",
-      "Целевые заявки",
-      "Запросы от реальных клиентов, которые планируют мероприятие и ищут ваши услуги.",
+      "clients",
+      "Новые клиенты",
+      "Дополнительный канал привлечения клиентов, которые активно ищут площадки и услуги для своих мероприятий.",
     ],
     [
-      "clear",
-      "Прозрачный процесс",
-      "Получайте статусы заявок, удобно коммуницируйте и управляйте договорённостями.",
+      "aim",
+      "Качественные заявки",
+      "Получайте обращения с подтверждённым номером телефона и параметрами мероприятия, чтобы быстрее оценивать потребности клиента.",
     ],
     [
-      "dates",
-      "Календарь доступности",
-      "Управляйте свободными датами, избегайте двойных броней и планируйте загрузку.",
+      "schedule",
+      "Эффективное управление загрузкой",
+      "Управляйте доступностью, находите возможности для заполнения свободных дат и планируйте работу бизнеса.",
     ],
     [
-      "growth",
-      "Аналитика и результаты",
-      "Видите статистику заявок, конверсию и спрос, чтобы развивать бизнес и находить клиентов.",
+      "time",
+      "Экономия времени",
+      "Сокращайте рутинную работу, упрощайте обработку заявок и взаимодействие с клиентами.",
+    ],
+    [
+      "reputation",
+      "Узнаваемость и репутация",
+      "Презентуйте свои услуги, развивайте присутствие в интернете и укрепляйте доверие клиентов.",
+    ],
+    [
+      "trend",
+      "Развитие бизнеса на основе данных",
+      "Изучайте спрос, оценивайте эффективность продаж и находите новые возможности для роста.",
     ],
   ];
   const steps = [
@@ -176,5 +188,5 @@ function partnerPage() {
       "Партнёр управляет календарём и подтверждает условия напрямую с клиентом.",
     ],
   ];
-  return `<div class="partner-landing"><section class="partner-hero"><div class="partner-hero__copy"><h1>Приводим клиентов<br>для вашего мероприятия <span class="partner-accent">✦</span></h1><p>TOYGO помогает площадкам и профессионалам event-индустрии получать целевые заявки, управлять доступностью и увеличивать доход от мероприятий.</p><div class="partner-hero__buttons"><button class="btn" onclick="openPartnerApplication()">Стать партнёром ${I("arrow")}</button><button class="btn sec" onclick="document.getElementById('partner-features').scrollIntoView({behavior:'smooth'})">Посмотреть возможности</button></div><div class="partner-hero__checks"><span>${I("shield")} Проверка карточки</span><span>${I("wallet")} Без посредников</span><span>${I("checkCircle")} Прозрачные статусы</span></div></div><div class="partner-hero__visual"><img src="partner-hero.png" alt=""><div class="partner-float partner-float--leads"><span class="partner-float__icon">${I("users")}</span><strong>Заявки</strong><b>+12</b></div><div class="partner-float partner-float--calendar"><strong>Доступность</strong><div class="partner-mini-calendar"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="active"></i><i></i><i></i></div></div><div class="partner-float partner-float--growth"><strong>Доход</strong><b>+35%</b><span class="partner-mini-bars"><i></i><i></i><i></i><i></i></span></div></div></section><section class="partner-section"><h2>Для кого эта страница</h2><p class="partner-section__intro">Если вы оказываете услуги, которые помогают с мероприятиями в Алматы</p><div class="partner-audience">${audience.map(([iconName, title, desc]) => `<article><span class="partner-icon">${partnerIcon(iconName)}</span><h3>${title}</h3><p>${desc}</p></article>`).join("")}</div></section><section class="partner-benefits"><h2>Почему партнёры выбирают TOYGO</h2><div class="partner-benefits__grid">${benefits.map(([iconName, title, desc]) => `<article><span class="partner-feature-icon">${partnerIcon(iconName)}</span><h3>${title}</h3><p>${desc}</p></article>`).join("")}</div></section><section class="partner-section"><h2>Как это работает для партнёров</h2><div class="partner-steps">${steps.map(([iconName, title, desc], i) => `<article><div class="partner-step__heading"><span class="partner-step__number">${i + 1}</span><span class="partner-feature-icon">${partnerIcon(iconName)}</span><h3>${title}</h3></div><p>${desc}</p></article>`).join("")}</div></section><section class="partner-section" id="partner-features"><h2>Возможности платформы</h2><p class="partner-section__intro">Всё необходимое, чтобы удобно управлять услугами, заявками и загрузкой в одном месте.</p><div class="partner-features">${features.map(([iconName, title, desc], i) => `<article class="partner-features__item partner-features__item--${i + 1}"><div class="partner-features__content"><h3><span class="partner-feature-icon">${partnerIcon(iconName)}</span> ${title}</h3><p>${desc}</p></div><div class="partner-feature-art partner-feature-art--${i + 1}" aria-hidden="true">${i >= 3 && i < 6 ? `<span>${partnerIcon(iconName)}</span>` : ""}</div></article>`).join("")}</div></section><section class="partner-dashboard"><div class="partner-dashboard__copy"><h2>Личный кабинет партнёра</h2><p>Удобный рабочий инструмент для вашего бизнеса в единой системе.</p><ul><li>Все заявки и статусы</li><li>Контакты и история общения</li><li>Календарь доступности</li><li>Управление услугами и ценами</li><li>Отзывы и рейтинг</li></ul><button class="linkbtn" onclick="switchRole('partner')">Открыть демо кабинета ${I("arrow")}</button></div><div class="partner-dashboard__image"><img class="partner-dashboard__illustration" src="partner-dashboard-white-pro.png" alt="Иллюстрация личного кабинета партнёра"><span class="partner-dashboard__brand" aria-hidden="true"><img src="toygo-logo.svg" alt=""></span></div></section><section class="partner-section partner-pricing"><h2>Тарифы для партнёров</h2><p class="partner-section__intro">Выберите подходящий тариф и развивайтесь вместе с TOYGO.</p><div class="partner-plans">${plans.map((plan) => `<article class="partner-plan ${plan.featured ? "partner-plan--featured" : ""}">${plan.featured ? '<span class="partner-plan__badge">Популярный</span>' : ""}<h3><span class="partner-feature-icon">${I(plan.icon)}</span> ${plan.name}</h3><p>${plan.desc}</p><div class="partner-plan__price">${plan.price} <small>/ мес</small></div><ul>${plan.items.map((item) => `<li>${I("check")} ${item}</li>`).join("")}</ul><button class="btn ${plan.featured ? "" : "sec"}" onclick="switchRole('partner');go('plan')">${plan.action} ${plan.featured ? I("arrow") : ""}</button></article>`).join("")}</div><small class="partner-pricing__note">Тарифы и цены показаны для демонстрации.</small></section><section class="partner-section partner-faq"><h2>Частые вопросы</h2><div>${questions.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}</div></section><section class="partner-cta"><div class="partner-cta__icon"><img src="partner-cta-calendar.png" alt=""></div><div><h2>Готовы получать больше целевых заявок?</h2><p>Присоединяйтесь к TOYGO и развивайте ваш event-бизнес в Алматы.</p></div><button onclick="openPartnerApplication()">Присоединиться к TOYGO ${I("arrow")}</button></section></div>`;
+  return `<div class="partner-landing"><section class="partner-hero"><div class="partner-hero__copy"><h1>Помогаем клиентам<br>найти именно вас <span class="partner-accent">✦</span></h1><p>TOYGO помогает площадкам и профессионалам event-индустрии получать целевые заявки, управлять доступностью и увеличивать доход от мероприятий.</p><div class="partner-hero__buttons"><button class="btn" onclick="openPartnerApplication()">Стать партнёром ${I("arrow")}</button><button class="btn sec" onclick="document.getElementById('partner-features').scrollIntoView({behavior:'smooth'})">Посмотреть возможности</button></div><div class="partner-hero__checks"><span>${I("shield")} Проверка карточки</span><span>${I("wallet")} Без посредников</span><span>${I("checkCircle")} Прозрачные статусы</span></div></div><div class="partner-hero__visual"><img src="partner-hero.png" alt=""><div class="partner-float partner-float--leads"><span class="partner-float__icon">${I("users")}</span><strong>Заявки</strong><b>+12</b></div><div class="partner-float partner-float--calendar"><strong>Доступность</strong><div class="partner-mini-calendar"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="active"></i><i></i><i></i></div></div><div class="partner-float partner-float--growth"><strong>Доход</strong><b>+35%</b><span class="partner-mini-bars"><i></i><i></i><i></i><i></i></span></div></div></section><section class="partner-section"><h2>Для кого эта страница</h2><p class="partner-section__intro">Если ваш бизнес связан с организацией и проведением мероприятий в Алматы, присоединяйтесь к TOYGO.</p><div class="partner-audience">${audience.map(([iconName, title, desc]) => `<article><span class="partner-icon">${partnerIcon(iconName)}</span><h3>${title}</h3><p>${desc}</p></article>`).join("")}</div></section><section class="partner-benefits"><h2>Почему партнёры выбирают TOYGO</h2><div class="partner-benefits__grid">${benefits.map(([iconName, title, desc]) => `<article><span class="partner-feature-icon">${partnerIcon(iconName)}</span><h3>${title}</h3><p>${desc}</p></article>`).join("")}</div></section><section class="partner-section"><h2>Как это работает для партнёров</h2><div class="partner-steps">${steps.map(([iconName, title, desc], i) => `<article><div class="partner-step__heading"><span class="partner-step__number">${i + 1}</span><span class="partner-feature-icon">${partnerIcon(iconName)}</span><h3>${title}</h3></div><p>${desc}</p></article>`).join("")}</div></section><section class="partner-section" id="partner-features"><h2>Возможности платформы</h2><p class="partner-section__intro">Всё необходимое, чтобы удобно управлять услугами, заявками и загрузкой в одном месте.</p><div class="partner-features">${features.map(([iconName, title, desc], i) => `<article class="partner-features__item partner-features__item--${i + 1}"><div class="partner-features__content"><h3><span class="partner-feature-icon">${partnerIcon(iconName)}</span> ${title}</h3><p>${desc}</p></div><div class="partner-feature-art partner-feature-art--${i + 1}" aria-hidden="true">${i >= 3 && i < 6 ? `<span>${partnerIcon(iconName)}</span>` : ""}</div></article>`).join("")}</div></section><section class="partner-dashboard"><div class="partner-dashboard__copy"><h2>Личный кабинет партнёра</h2><p>Удобный рабочий инструмент для вашего бизнеса в единой системе.</p><ul><li>Все заявки и статусы</li><li>Контакты и история общения</li><li>Календарь доступности</li><li>Управление услугами и ценами</li><li>Отзывы и рейтинг</li></ul><button class="linkbtn" onclick="switchRole('partner')">Открыть демо кабинета ${I("arrow")}</button></div><div class="partner-dashboard__image"><img class="partner-dashboard__illustration" src="partner-dashboard-white-pro.png" alt="Иллюстрация личного кабинета партнёра"><span class="partner-dashboard__brand" aria-hidden="true"><img src="toygo-logo.svg" alt=""></span></div></section><section class="partner-section partner-pricing"><h2>Тарифы для партнёров</h2><p class="partner-section__intro">Выберите подходящий тариф и развивайтесь вместе с TOYGO.</p><div class="partner-plans">${plans.map((plan) => `<article class="partner-plan ${plan.featured ? "partner-plan--featured" : ""}">${plan.featured ? '<span class="partner-plan__badge">Популярный</span>' : ""}<h3><span class="partner-feature-icon">${I(plan.icon)}</span> ${plan.name}</h3><p>${plan.desc}</p><div class="partner-plan__price">${plan.price} <small>/ мес</small></div><ul>${plan.items.map((item) => `<li>${I("check")} ${item}</li>`).join("")}</ul><button class="btn ${plan.featured ? "" : "sec"}" onclick="switchRole('partner');go('plan')">${plan.action} ${plan.featured ? I("arrow") : ""}</button></article>`).join("")}</div><small class="partner-pricing__note">Тарифы и цены показаны для демонстрации.</small></section><section class="partner-section partner-faq"><h2>Частые вопросы</h2><div>${questions.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}</div></section><section class="partner-cta"><div class="partner-cta__icon"><img src="partner-cta-calendar.png" alt=""></div><div><h2>Готовы получать больше целевых заявок?</h2><p>Присоединяйтесь к TOYGO и развивайте ваш event-бизнес в Алматы.</p></div><button onclick="openPartnerApplication()">Присоединиться к TOYGO ${I("arrow")}</button></section></div>`;
 }

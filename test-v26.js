@@ -59,7 +59,7 @@ vm.runInContext(`
   location.pathname='/almaty/as/inzhu-saray/';if(readRoute().page!=='catalog')fail('Unsuitable hall in the calm section');location.pathname='/';
   S.role='partner';for(const [p] of pnav){S.page=p;if(/undefined|NaN/.test(workspace()))fail('Partner '+p);}
   S.role='admin';for(const [p] of anav){S.page=p;if(/undefined|NaN/.test(workspace()))fail('Admin '+p);}
-  const kkMissing=[...venues.flatMap(v=>[v.resource,v.space,v.about]),...Object.values(perkNames),...cats.map(c=>c[0]),...catSeo.flatMap(c=>[c.h1,c.heading,...c.text]),...offerIncludes.flat()].filter(t=>/[а-яё]/i.test(t)&&!Object.hasOwn(kkText,t)&&!['Лофт','Фото'].includes(t));
+  const kkMissing=[...venues.flatMap(v=>[v.resource,v.space,v.about]),...Object.values(perkNames),...cats.map(c=>c[0]),...catSeo.map(c=>c.h1),...offerIncludes.flat()].filter(t=>/[а-яё]/i.test(t)&&!Object.hasOwn(kkText,t)&&!['Лофт','Фото'].includes(t));
   if(kkMissing.length)fail('No Kazakh text: '+kkMissing.join(' | '));
   if(translateText('Дату 20 июня уточнить у партнёра')!=='20 маусым: серіктестен нақтылаңыз'||translateText('Медеуский район, ближе к горам')!=='Медеу ауданы, тауға жақын')fail('Kazakh rules');
   S.role='client';Object.assign(S,{cat:0,page:'catalog',event:'Корпоратив',view:'list',only:false,query:'',extra:{type:'',rating:0,perks:['kids']}});

@@ -96,6 +96,7 @@ function enhanceControls(root) {
             })
           : field.dataset.placeholder || "Выберите дату"
         : field.selectedOptions[0]?.textContent || "Выберите значение";
+      wrapper.classList.toggle("is-empty", isDate ? !field.value : field.selectedOptions[0]?.dataset.hint !== undefined);
       trigger.innerHTML = "";
       const value = document.createElement("span");
       value.className = "custom-control__value";
@@ -137,6 +138,15 @@ function showSelectOptions(field) {
   controlPopup.setAttribute("role", "listbox");
   controlPopup.setAttribute("aria-label", "Варианты");
   [...field.options].forEach((option) => {
+    if (option.dataset.hint !== undefined) {
+      const hint = document.createElement("div");
+      hint.className = "select-popup__hint";
+      hint.setAttribute("aria-hidden", "true");
+      hint.textContent = option.textContent;
+      controlPopup.setAttribute("aria-label", option.textContent);
+      controlPopup.append(hint);
+      return;
+    }
     const button = makeButton(
       "select-popup__option",
       option.textContent || "Не выбрано",
