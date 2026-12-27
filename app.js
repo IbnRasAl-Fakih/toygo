@@ -54,6 +54,7 @@ const btn = (t, act, cl = "", ic = "") =>
 const icon = (n, act, on = false, label = n) =>
   `<button class="iconbtn ${n === "heart" ? "iconbtn--favorite" : n === "bookmark" ? "iconbtn--saved" : ""} ${on ? "on" : ""}" title="${label}" aria-label="${label}" ${n === "heart" || n === "bookmark" ? `aria-pressed="${on}"` : ""} onclick="${act}">${I(n)}</button>`;
 const field = (label, html) => `<label class="field">${label}${html}</label>`;
+const requiredField = (label, html) => `<label class="field is-required">${label} <span class="field__star" aria-hidden="true">*</span>${html}</label>`;
 const input = (id, value = "", type = "text", more = "") =>
   `<input id="${id}" type="${type}" value="${esc(value)}" ${more}>`;
 // Money and guest fields show digit groups (40 000) while typing; get() returns the bare number.
@@ -800,19 +801,40 @@ function startLead(ids) {
   const calm = quiet(), menus = calm ? Object.keys(V(ids[0]).menus) : [];
   openModal(
     ids.length > 1 ? (calm ? "Заявка в несколько залов" : "Пакетная заявка") : "Оставить заявку",
-    `<p>Получатели: <strong>${ids.map((id) => V(id).name).join(", ")}</strong></p><br>${field("ФИО", input("lfio", (S.user && S.leads.find((l) => l.name)?.name) || "", "text", 'maxlength="100" autocomplete="name" placeholder="Как к вам обращаться?"'))}${field("Тип мероприятия", select("le", calm ? quietEvents : eventOptions("Выберите тип"), S.event, 'onchange="pickLeadEvent(this.value)"'))}${field("Дата (можно не указывать)", input("ld", S.date, "date", futureOnly()))}${field("Гости", groupedInput("lg", S.guests || "", 'placeholder="Сколько?"'))}${calm ? field("Меню", select("lm", quietMenus.filter(([k]) => k === "any" || menus.includes(k)), S.quietMenu)) : field("Бюджет, ₸ (необязательно)", groupedInput("lb"))}${field("Комментарий", `<textarea id="ln" placeholder="${calm ? "Время, пожелания по меню и рассадке" : "Расскажите о мероприятии"}"></textarea>`)}<label class="check"><input id="share" type="checkbox"> Согласен передать контакт указанным партнёрам</label>${calm ? '<p class="quiet-consent">Контакт нужен только для этой заявки. Акций и рассылок не будет.</p>' : ""}${btn("Отправить заявку", "submitLead()", "", "mail")}`,
+    `<p>Получатели: <strong>${ids.map((id) => V(id).name).join(", ")}</strong></p><br>${requiredField("ФИО", input("lfio", (S.user && S.leads.find((l) => l.name)?.name) || "", "text", 'maxlength="100" autocomplete="name" aria-required="true" placeholder="Как к вам обращаться?"'))}${requiredField("Тип мероприятия", select("le", calm ? quietEvents : eventOptions("Выберите тип"), S.event, 'onchange="pickLeadEvent(this.value)"'))}${field("Дата (можно не указывать)", input("ld", S.date, "date", futureOnly()))}${requiredField("Гости", groupedInput("lg", S.guests || "", 'placeholder="Сколько?" aria-required="true" aria-describedby="lead-capacity" oninput="checkLeadCapacity()"'))}<div id="lead-capacity" class="lead-capacity" role="alert" hidden></div>${calm ? field("Меню", select("lm", quietMenus.filter(([k]) => k === "any" || menus.includes(k)), S.quietMenu)) : field("Бюджет, ₸ (необязательно)", groupedInput("lb"))}${field("Комментарий", `<textarea id="ln" placeholder="${calm ? "Время, пожелания по меню и рассадке" : "Расскажите о мероприятии"}"></textarea>`)}<label class="check"><input id="share" type="checkbox"> Согласен передать контакт указанным партнёрам</label>${calm ? '<p class="quiet-consent">Контакт нужен только для этой заявки. Акций и рассылок не будет.</p>' : ""}${btn("Отправить заявку", "submitLead()", "", "mail")}`,
   );
+  checkLeadCapacity();
+}
+// Halls of the request that cannot seat this many guests: named under the field, and the request is not sent.
+function checkLeadCapacity() {
+  const guests = +get("lg"), field = document.getElementById("lg"), box = document.getElementById("lead-capacity");
+  const small = leadTargets.map(V).filter((v) => v.cat === 0 && v.cap != null && guests > v.cap);
+  const html = small.length ? `${I("alert")}<div>${small.map((v) => `<strong>«${esc(v.name)}» вмещает до ${guestsText(v.cap)}.</strong>`).join("")}<span>${leadTargets.length > 1 ? "Уменьшите число гостей или отправьте заявку без этих залов." : "Уменьшите число гостей или выберите другой зал."}</span></div>` : "";
+  // Screen readers announce the text again only when the list of halls changes.
+  if (box.dataset.halls !== small.map((v) => v.id).join()) { box.innerHTML = html; box.dataset.halls = small.map((v) => v.id).join(); }
+  box.hidden = !small.length;
+  field.setAttribute("aria-invalid", String(small.length > 0));
+  return !small.length;
 }
 function submitLead() {
   if (!get("lfio").trim()) {
     document.getElementById("lfio").focus();
     return toast("Укажите ФИО", "error");
   }
+  if (!get("le")) {
+    document.querySelector("#le ~ .custom-control__trigger")?.focus();
+    return toast("Выберите тип мероприятия", "error");
+  }
+  if (+get("lg") <= 0) {
+    document.getElementById("lg").focus();
+    return toast("Укажите количество гостей", "error");
+  }
+  if (!checkLeadCapacity()) {
+    document.getElementById("lg").focus();
+    return toast("Гостей больше, чем вмещает зал", "error");
+  }
   if (!document.getElementById("share").checked)
     return toast("Подтвердите передачу контакта", "error");
-  if (!get("le")) return toast("Выберите тип мероприятия", "error");
-  if (leadTargets.some((id) => V(id).cat === 0) && +get("lg") <= 0)
-    return toast("Для зала укажите количество гостей", "error");
   leadDraft = {
     name: get("lfio").trim(),
     event: get("le"),

@@ -59,7 +59,7 @@ function fingerprint(el){const tag=el.tagName.toLowerCase();const explicit=el.ge
 function boundary(el){return el.closest('#overlay,.control-popup,.notification-panel,.profile-popover,#app')||document.body;}
 function structural(n){const el=n.nodeType===3?n.parentElement:n, base=boundary(el);const parts=[];let p=el;while(p&&p!==base){const f=fingerprint(p);const peers=p.parentElement?[...p.parentElement.children].filter(x=>fingerprint(x)===f):[p];parts.unshift(f+':'+peers.indexOf(p));p=p.parentElement;}if(n.nodeType===3)parts.push('text:'+Array.from(el.childNodes).filter(x=>x.nodeType===3&&x.nodeValue.trim()).indexOf(n));return fingerprint(base)+'/'+parts.join('/');}
 function hash(s){let a=2166136261,b=0x9e3779b9;for(let i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b^s.charCodeAt(i),2246822519);}return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');}
-function describe(n){const el=n.nodeType===3?n.parentElement:n;const legacy=n.nodeType===1&&objects.find(o=>S.role===o.role&&S.page===o.page&&el.matches(o.selector));const role=S.role,page=S.page;const path=`${portalNames[role]} / ${pageName()}`;return {key:legacy?legacy.key:`${role}.${page.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.el-${hash(structural(n))}`,role,page,pageLabel:pageName(),name:legacy?legacy.name:nodeName(n),path,type:nodeType(n),node:n};}
+function describe(n){const el=n.nodeType===3?n.parentElement:n;const legacy=n.nodeType===1&&objects.find(o=>S.role===o.role&&S.page===o.page&&el.matches(o.selector));const role=S.role,page=S.page;const path=`${portalNames[role]} / ${pageName()}`;return {key:legacy?legacy.key:`${role}.${page.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.el-${hash(structural(n))}`,role,page,pageLabel:pageName(),name:legacy?legacy.name:nodeName(n),path,type:nodeType(n),title:sceneTitle(n),node:n};}
 function rects(n){if(n.nodeType===3){const r=document.createRange();r.selectNodeContents(n);return [...r.getClientRects()];}return [...n.getClientRects()];}
 function visible(n){const el=n.nodeType===3?n.parentElement:n;if(!el||!el.isConnected||root.contains(el)||el.closest('[hidden],[inert]')||el.closest(excluded)||el.closest('svg')&&el.tagName.toLowerCase()!=='svg')return false;if(el.checkVisibility&&!el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true,contentVisibilityAuto:true}))return false;const style=getComputedStyle(el);return style.visibility==='visible'&&style.display!=='none'&&style.opacity!=='0'&&rects(n).some(r=>r.width>1&&r.height>1);}
 function scan(){const all=[];const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{acceptNode(n){if(n.nodeType===1&&(n===root||n.matches(excluded)))return NodeFilter.FILTER_REJECT;if(n.nodeType===1&&n.namespaceURI==='http://www.w3.org/2000/svg'&&n.tagName.toLowerCase()!=='svg')return NodeFilter.FILTER_REJECT;if(n.nodeType===3&&(!n.nodeValue.trim()||n.parentElement.closest('svg,textarea,select')))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT;}});let n;while(n=walker.nextNode()){if(visible(n))all.push(n);}candidates=all;}
@@ -130,37 +130,194 @@ const spot=document.createElement('div');spot.className='dr-spot';spot.hidden=tr
 const spotBar=document.createElement('div');spotBar.className='dr-spot-bar';spotBar.hidden=true;spotBar.setAttribute('role','status');
 root.append(spot,spotBar);
 let spotState=null;
-function findIssueNode(o){
-  scan();const list=candidates;if(!active)candidates=[];
-  const exact=list.find(n=>describe(n).key===o.object_key);if(exact)return {node:exact,exact:true};
-  // The layout may have changed since the issue was written: a unique text still identifies the object.
-  const same=/ · |^Текст: /.test(o.name||'')?list.filter(n=>nodeName(n)===o.name):[];
-  return same.length===1?{node:same[0],exact:false}:null;
+// ---------- Finding the object of an issue ----------
+// An issue keeps the page, the place in the markup and the name of its object, but not the window, tab or category
+// it was in. So the search walks through the states the page can show, the way a person would: first with the
+// visitor's own data, then with sample data (a signed-in client, sent requests, filled lists).
+const popups='#overlay,#profile-popup,#notification-overlay';
+// Handlers that only open a window or a panel, and handlers that only switch the view. Nothing else is ever run.
+const openers=/^(auth|eventModal|bulkConfirm|moderate|simpleEdit|review|clientLead|partnerLead|startLead|shareOffer|a17Open|a17EditSettings|openModal|openObjectSidebar|openProfile|openNotifications|expandNotifications|openPartnerApplication|(edit|preview|show)[A-Z]\w*|stopPropagation|closeMobilePartnerNav16)$/;
+const switches=/^(detailTab='[^']*';render\(\)|set\('view','\w+'\)|set(Lead|Listing|Package|Review|Team)(View|Filter|Rating|Type)\d*\('[^']*'\))$/;
+const readView=()=>({currentId,detailTab,selectedSlot,leadTargets,leadDraft,leadView,leadFilters,listingEditor,listingFilter,hallType,packageFilter14,reviewFilter14,reviewRating14,reviewType14,teamFilter15,feedbackScore15,analyticsPeriod16,partnerNavMobile16,partnerNavCollapsed16,authPhone,pendingAction,status:window.lfilter});
+const writeView=v=>{({currentId,detailTab,selectedSlot,leadTargets,leadDraft,leadView,leadFilters,listingEditor,listingFilter,hallType,packageFilter14,reviewFilter14,reviewRating14,reviewType14,teamFilter15,feedbackScore15,analyticsPeriod16,partnerNavMobile16,partnerNavCollapsed16,authPhone,pendingAction}=v);window.lfilter=v.status;};
+const cover=document.createElement('div');cover.className='dr-cover';cover.hidden=true;cover.setAttribute('role','status');cover.innerHTML='<i></i><b>Ищем объект на сайте…</b>';root.append(cover);
+window.addEventListener('keydown',ev=>{if(!cover.hidden){ev.preventDefault();ev.stopImmediatePropagation();}},true);
+let preview=null;
+// While windows are being tried, nothing is written to the browser, the address or the message area.
+function isolate(){
+  const write=Storage.prototype.setItem,names=['syncRoute','toast','initCatalogMap'],real=names.map(n=>window[n]);
+  Storage.prototype.setItem=function(k,v){if(!String(k).startsWith('toygo'))write.call(this,k,v);};
+  names.forEach(n=>{window[n]=()=>{};});
+  return {functions(){names.forEach((n,i)=>{window[n]=real[i];});},storage(){Storage.prototype.setItem=write;}};
 }
+function nodesIn(scope){
+  const all=[],walker=document.createTreeWalker(scope,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{acceptNode(n){
+    if(n.nodeType===1)return n===root||n.matches(excluded)||(n.namespaceURI==='http://www.w3.org/2000/svg'&&n.tagName.toLowerCase()!=='svg')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
+    return !n.nodeValue.trim()||n.parentElement.closest('svg,textarea,select')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}});
+  if(scope!==document.body)all.push(scope);
+  let n;while(n=walker.nextNode())all.push(n);return all;
+}
+// The same path as structural(), remembered for the whole tree. Selection mode adds a class to body, so it is added here too.
+function pathReader(){
+  const seen=new Map(),peers=new Map(),marked=document.body.cloneNode(false);marked.classList.add('dr-active');
+  const segment=el=>{const p=el.parentElement;if(!p)return fingerprint(el)+':0';if(!peers.has(p)){const count={},m=new Map();for(const c of p.children){const f=fingerprint(c);count[f]=(count[f]??-1)+1;m.set(c,f+':'+count[f]);}peers.set(p,m);}return peers.get(p).get(el);};
+  const path=(el,base)=>{if(el===base)return fingerprint(base===document.body?marked:base);let s=seen.get(el);if(!s){s=path(el.parentElement,base)+'/'+segment(el);seen.set(el,s);}return s;};
+  return n=>{const el=n.nodeType===3?n.parentElement:n,base=boundary(el);if(n.nodeType===3)return path(el,base)+'/text:'+[...el.childNodes].filter(x=>x.nodeType===3&&x.nodeValue.trim()).indexOf(n);return path(el,base)+(el===base?'/':'');};
+}
+const loose=s=>s.replace(/\d[\d\s]*/g,'#');
+const kazakhNames=new Map();
+function inKazakh(name){if(!kazakhNames.has(name)){const m=name.match(/^(Текст: |[^·]+ · )([\s\S]*)$/);kazakhNames.set(name,m?m[1]+clean(translateText(m[2])):name);}return kazakhNames.get(name);}
+// 2: the same name, 1: only the numbers differ, 0: another name.
+function sameName(name,goal){if(name===goal.name||goal.kazakh&&inKazakh(name)===goal.name)return 2;return loose(name)===goal.loose||goal.kazakh&&loose(inKazakh(name))===goal.loose?1:0;}
+// Neighbours were added or removed: the same path with one or two other positions gives the stored key.
+const shifts=new Map();
+function shifted(path,goal){
+  const id=goal.hash+path;if(shifts.has(id))return shifts.get(id);
+  const parts=path.split('/'),at=parts.map((p,i)=>/:\d+$/.test(p)?i:-1).filter(i=>i>=0),put=(i,k)=>{const old=parts[i];parts[i]=old.replace(/\d+$/,k);return ()=>{parts[i]=old;};};
+  let hit=0;const check=()=>hash(parts.join('/'))===goal.hash;
+  for(const i of at){for(let k=0;k<40&&!hit;k++){const undo=put(i,k);if(check())hit=1;undo();}if(hit)break;}
+  if(!hit)for(let a=0;a<at.length&&!hit;a++)for(let b=a+1;b<at.length&&!hit;b++)for(let k=0;k<8&&!hit;k++){const undo=put(at[a],k);for(let m=0;m<8&&!hit;m++){const back=put(at[b],m);if(check())hit=2;back();}undo();}
+  shifts.set(id,hit);return hit;
+}
+function reveal(n){for(let d=(n.nodeType===3?n.parentElement:n)?.closest('details:not([open])');d;d=d.parentElement?.closest('details:not([open])')){d.open=true;d.getAnimations?.({subtree:true}).forEach(a=>{try{a.finish();}catch{}});}return visible(n);}
+function sceneTitle(n){const el=n.nodeType===3?n.parentElement:n,box=el.closest(popups);return clean(box?box.querySelector('h2')?.textContent:['catalog','detail'].includes(S.page)?document.querySelector('#app h1')?.textContent:'');}
+function rate(goal,scopes,scene){
+  const pathOf=pathReader(),found=[],named=[];
+  if(goal.selector){const el=document.querySelector(goal.selector);if(el)found.push({rank:100,node:el});}
+  else for(const scope of scopes)for(const n of nodesIn(scope)){
+    const name=nodeName(n),same=sameName(name,goal);if(same===2&&!goal.generic)named.push(n);
+    const path=pathOf(n);
+    if(hash(path)===goal.hash)found.push({rank:same===2?100:same===1?90:nodeType(n)===goal.type?30:0,node:n});
+    else if(same===2&&!goal.generic){const move=shifted(path,goal);if(move)found.push({rank:82-move,node:n});}
+  }
+  const seen=named.filter(visible);if(seen.length===1)found.push({rank:40,node:seen[0]});
+  let best=null,off=false;
+  for(const f of found.filter(x=>x.rank).sort((a,b)=>b.rank-a.rank)){
+    if(!reveal(f.node)){if(f.rank>=80)goal.hidden=true;continue;}
+    if(goal.title&&sceneTitle(f.node)!==goal.title&&inKazakh('Текст: '+sceneTitle(f.node))!=='Текст: '+goal.title){off=true;f.rank-=f.rank>=80?15:5;}
+    best={rank:f.rank,off,path:pathOf(f.node),scene,popup:!!(f.node.nodeType===3?f.node.parentElement:f.node).closest(popups)};break;
+  }
+  return best;
+}
+function sampleState(kind,goal){
+  const s={...structuredClone(initial),filtersVersion:2};if(kind==='empty')return s;
+  const hall=goal.ids[0]||1,service=venues.find(v=>v.cat===2).id,soon=leadIsoDate(new Date().getFullYear()+1,5,20);
+  const lead={listing:hall,name:'Айгерим',event:'Свадьба',date:soon,guests:120,budget:3000000,note:''};
+  s.user={phone:'+77001234567',name:'Демо-клиент'};s.fav=[hall,service];s.cmp=[1,2];s.selected=[hall,service];
+  s.leads=['NEW','DISCUSSION','WON'].map((status,i)=>({...lead,id:'TG-'+(2001+i),status}));
+  s.partnerLeads=[...s.partnerLeads,...leadStatusKeys.map((status,i)=>({...lead,listing:1,id:'TG-'+(2101+i),status}))];
+  return s;
+}
+// The states of a page that differ in what is on it: categories, offers, the calm section, empty and filtered lists.
+function setupsFor(role,page,goal){
+  if(role!=='client')return [()=>{}];
+  const festive=()=>{if(quiet())setEvent('');},calm=()=>{if(!quiet())setEvent(quietEvents.flat().find(isQuietEvent));};
+  if(page==='catalog'){const cat=(i,more={})=>()=>{festive();Object.assign(S,noFilters(),{cat:i,view:'list',guests:0,date:'',event:'',...more});};return [()=>{},...cats.map((_,i)=>cat(i)),()=>{calm();Object.assign(S,noFilters(),{cat:0,view:'list',guests:0,date:''});},cat(0,{budget:1}),cat(0,{query:'а',extra:{...structuredClone(initial.extra),rating:4.7}})];}
+  if(page==='detail'){const offer=id=>()=>{festive();currentId=id;S.cat=V(id).cat;};return [()=>{},...new Set([...goal.ids,...cats.map((_,i)=>venues.find(v=>v.cat===i)?.id).filter(Boolean)])].map(x=>typeof x==='number'?offer(x):x).concat(()=>{calm();currentId=+Object.keys(quietHalls)[0];});}
+  return [()=>{},festive,calm];
+}
+function extrasFor(role,goal){
+  if(role==='partner')return S.partnerLeads.map(l=>()=>partnerLead(l.id,'REJECTED'));
+  if(role!=='client')return [];
+  const hall=goal.ids[0]||1,signedOut=()=>{S.user=null;auth();};
+  return [signedOut,()=>{signedOut();document.getElementById('phone').value='700 123 45 67';document.getElementById('consent').checked=true;authCode();},
+    ()=>{S.guests=99999;startLead([hall]);},()=>startLead([1,2]),()=>review(hall),()=>openProfile(document.querySelector('.profile-trigger')),
+    ()=>openNotifications(document.querySelector('.notification-trigger')),()=>{openNotifications(document.querySelector('.notification-trigger'));expandNotifications();},
+    ()=>{leadTargets=[hall];leadDraft={name:'Айгерим',event:'Свадьба',date:'',guests:100,budget:0,note:'пример'};commitLead();},()=>openPartnerApplication()];
+}
+function closePopups(){closeModal();closeProfile();closeNotifications();closeControlPopup();}
+function press(handler){const el=[...document.querySelectorAll('[onclick]')].find(x=>!root.contains(x)&&x.getAttribute('onclick')===handler);if(!el)return false;el.onclick.call(el,new MouseEvent('click'));return true;}
+function stage(scene,search,lang){
+  closePopups();writeView(search.view);S=scene.kind==='own'?structuredClone(search.state):sampleState(scene.kind,search.goal);
+  S.lang=lang;S.role=search.role;S.page=search.page;scene.setup();go(search.page);
+  for(const step of scene.steps)typeof step==='string'?press(step):step();
+}
+const handlersIn=scope=>[...new Set([...scope.querySelectorAll('[onclick]')].filter(x=>!root.contains(x)).map(x=>x.getAttribute('onclick')))];
+const onlyOpens=h=>{const calls=h.match(/[\w$]+(?=\()/g);return !!calls&&calls.every(c=>openers.test(c));};
+async function searchObject(search){
+  const {goal}=search,started=performance.now();let best=null,paused=performance.now();
+  const pause=async()=>{if(performance.now()-paused>60){await new Promise(r=>setTimeout(r));paused=performance.now();}};
+  const attempt=(scene,scopes)=>{const r=rate(goal,scopes,scene);if(r&&r.rank<=30&&r.popup)goal.windows.add(String(scene.steps.at(-1)).replace(/\d+/g,'#'));if(r&&(!best||r.rank>best.rank))best=r;return best?.rank>=90;};
+  const app=()=>[document.getElementById('app')],windows=()=>[...document.querySelectorAll(popups)];
+  for(const kind of ['own','sample','empty']){
+    const tried={};let first=true;
+    for(const setup of setupsFor(search.role,search.page,goal)){
+      const base={kind,setup,steps:[]},done=new Set();
+      const visit=async steps=>{
+        const scene={...base,steps};
+        try{stage(scene,search,'ru');if(attempt(scene,app()))return true;}catch(err){console.warn('Design review search:',err);return false;}
+        await pause();
+        const here=handlersIn(document.getElementById('app'));
+        for(const h of here.filter(onlyOpens)){
+          const shape=(quiet()?'calm ':'')+h.replace(/\d+/g,'#');if(done.has(h)||(tried[shape]||0)>=8)continue;done.add(h);tried[shape]=(tried[shape]||0)+1;
+          try{
+            closePopups();if(!press(h)){stage(scene,search,'ru');press(h);}
+            const opened={...base,steps:[...steps,h]};if(attempt(opened,windows()))return true;
+            for(const inner of windows().flatMap(handlersIn).filter(onlyOpens)){if(done.has(inner))continue;done.add(inner);closePopups();press(h);if(press(inner)&&attempt({...base,steps:[...steps,h,inner]},windows()))return true;}
+          }catch(err){console.warn('Design review search:',err);}
+          await pause();
+        }
+        return false;
+      };
+      if(await visit([]))return best;
+      for(const s of handlersIn(document.getElementById('app')).filter(h=>switches.test(h)))if(await visit([s]))return best;
+      // Windows that need a signed-in client or a sent request come early: they are cheap to open.
+      if(first&&kind==='own'){const from={...base,kind:'sample'};stage(from,search,'ru');for(const extra of extrasFor(search.role,goal)){const scene={...from,steps:[extra]};try{stage(scene,search,'ru');if(attempt(scene,windows()))return best;}catch(err){console.warn('Design review search:',err);}await pause();}}
+      first=false;if(best?.rank>=65&&!best.off)return best;
+      if(performance.now()-started>20000)return best;
+    }
+    if(best?.rank>=65&&kind==='sample')return best;
+  }
+  if(search.page==='detail'&&search.role==='client')for(const v of venues){
+    const base={kind:'own',setup:()=>{if(quiet())setEvent('');currentId=v.id;S.cat=v.cat;},steps:[]};stage(base,search,'ru');if(attempt(base,app()))return best;
+    for(const s of handlersIn(document.getElementById('app')).filter(h=>switches.test(h))){press(s);if(attempt({...base,steps:[s]},app()))return best;}
+    await pause();if(performance.now()-started>25000)break;
+  }
+  return best;
+}
+function locate(path){const pathOf=pathReader();for(const scope of [document.getElementById('app'),...document.querySelectorAll(popups)])for(const n of nodesIn(scope))if(pathOf(n)===path)return n;return null;}
 function spotRect(n){const all=rects(n).filter(r=>r.width>1&&r.height>1);if(!all.length)return null;const left=Math.min(...all.map(r=>r.left)),top=Math.min(...all.map(r=>r.top));return {left,top,width:Math.max(...all.map(r=>r.right))-left,height:Math.max(...all.map(r=>r.bottom))-top};}
 function scrollToSpot(n){const el=n.nodeType===3?n.parentElement:n;el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});const r=spotRect(n);if(r&&r.height>innerHeight-200)window.scrollBy({top:r.top-95,behavior:'instant'});}
 function drawSpot(){
   if(!spotState)return;
   let {node}=spotState;
-  if(!node.isConnected){const again=S.role===spotState.role&&S.page===spotState.page?findIssueNode(spotState.object):null;if(!again)return stopSpot();node=spotState.node=again.node;}
+  if(!node.isConnected){const again=S.role===spotState.role&&S.page===spotState.page?locate(spotState.path):null;if(!again)return stopSpot();node=spotState.node=again;}
   const r=spotRect(node),pad=6;spot.hidden=!r;
   if(r){const el=node.nodeType===3?null:node,radius=el?parseFloat(getComputedStyle(el).borderTopLeftRadius)||0:0;Object.assign(spot.style,{left:r.left-pad+'px',top:r.top-pad+'px',width:r.width+pad*2+'px',height:r.height+pad*2+'px',borderRadius:Math.min(radius+pad,Math.min(r.width,r.height)/2+pad)+'px'});}
   requestAnimationFrame(drawSpot);
 }
-function stopSpot(){if(!spotState)return;clearTimeout(spotState.timer);spotState=null;spot.hidden=true;spotBar.hidden=true;spotBar.innerHTML='';root.classList.remove('dr-spotting');}
-function startSpot(i,o,found){
-  stopSpot();spotState={issue:i.id,object:o,node:found.node,role:S.role,page:S.page};root.classList.add('dr-spotting');
-  spotBar.innerHTML=`<div><b>${e(objName(i.object_id,i))}</b><span>${e(found.exact?i.comment:'Страница изменилась, объект найден по названию')}</span></div><button type="button" data-act="spot-back">К замечанию</button><button type="button" class="dr-spot-close" data-act="spot-close" aria-label="Убрать выделение" title="Убрать выделение">×</button>`;
-  spotBar.hidden=false;scrollToSpot(found.node);drawSpot();spotBar.querySelector('button').focus({preventScroll:true});
+function stopSpot(){if(!spotState)return;clearTimeout(spotState.timer);spotState=null;spot.hidden=true;spotBar.hidden=true;spotBar.innerHTML='';root.classList.remove('dr-spotting');const back=preview;preview=null;back?.();}
+function startSpot(i,node,found,search){
+  const was=(search.goal.name.replace(/^(Текст: |[^·]+ · )/,''));
+  const note=found.rank<=30?`Текст изменился, раньше было: «${was}»`:found.rank<=40?'Расположение изменилось, объект найден по названию':i.comment;
+  spotState={issue:i.id,node,path:found.path,role:S.role,page:S.page};root.classList.add('dr-spotting');
+  spotBar.innerHTML=`<div><b>${e(objName(i.object_id,i))}</b><span>${e(note)}</span></div><button type="button" data-act="spot-back">К замечанию</button><button type="button" class="dr-spot-close" data-act="spot-close" aria-label="Убрать выделение" title="Убрать выделение">×</button>`;
+  spotBar.hidden=false;scrollToSpot(node);drawSpot();spotBar.querySelector('button').focus({preventScroll:true});
   // Pictures and the map may load later and move the object out of view.
   spotState.timer=setTimeout(()=>{if(!spotState)return;const r=spotRect(spotState.node);if(r&&(r.top>innerHeight-80||r.top+r.height<80))scrollToSpot(spotState.node);},600);
 }
-function goToIssueObject(i){
+async function goToIssueObject(i){
   const o=regObject(i),legacy=objects.find(x=>x.key===o.object_key),role=o.portal,page=legacy?.page||o.object_key?.split('.')[1]||pagesFor(role).find(x=>x[1]===o.page)?.[0];
   if(!portalNames[role]||!pagesFor(role).some(x=>x[0]===page)){message('Страница этого объекта недоступна.');return;}
-  hideRegistry();mode(false);close();if(S.role!==role)switchRole(role);if(S.page!==page)go(page);
-  requestAnimationFrame(()=>{const found=findIssueNode(o);if(found){startSpot(i,o,found);return;}
-    show('Объект не найден',`<p>Страница открыта, но элемент «${e(objName(i.object_id,i))}» сейчас не отображается. Возможно, нужно открыть форму или изменить вид списка, либо объект был изменён.</p>`,`<button data-act="stop-close">К странице</button><button class="dr-primary" data-act="issue" data-key="${e(i.id)}">К замечанию</button>`);});
+  const name=o.name||'',title=String(i.design_version||'').split(' · ').slice(1).join(' · ');
+  const goal={name,loose:loose(name),generic:!legacy&&!/ · |^Текст: /.test(name),type:name.startsWith('Текст: ')?'Текст':name.split(' · ')[0],hash:o.object_key?.split('.el-')[1],selector:legacy?.selector,title,kazakh:role==='client',ids:venues.filter(v=>(name+' '+title).includes(v.name)).map(v=>v.id),windows:new Set()};
+  stopSpot();hideRegistry();mode(false);close();closePopups();
+  const search={role,page,goal,state:structuredClone(S),view:readView()},lang=S.lang,guard=isolate();
+  working=true;cover.hidden=false;await new Promise(r=>setTimeout(r));
+  let found=null,node=null;
+  try{
+    found=await searchObject(search);
+    if(found&&found.rank<=30&&found.popup&&!title&&goal.windows.size>1)found=null;
+    guard.functions();
+    // Shown with the visitor's own data the state is kept; sample data stay out of the browser and leave with the highlight.
+    if(!found||found.scene.kind==='own')guard.storage();
+    if(found){stage(found.scene,search,lang);await new Promise(r=>setTimeout(r));node=locate(found.path);if(node)reveal(node);}
+    if(node&&found.scene.kind!=='own')preview=()=>{const {role,page}=S,id=currentId;closePopups();S=structuredClone(search.state);writeView({...search.view,currentId:id});S.role=role;S.page=page;guard.storage();save();render();};
+    if(!node){guard.storage();stage({kind:'own',setup:()=>{},steps:[]},search,lang);}
+  }catch(err){console.warn('Design review search:',err);guard.functions();guard.storage();closePopups();S=structuredClone(search.state);writeView(search.view);save();render();node=null;}
+  finally{working=false;cover.hidden=true;}
+  if(node){dismissToast();startSpot(i,node,found,search);return;}
+  show('Объект не найден',goal.hidden?`<p>Объект «${e(objName(i.object_id,i))}» есть на странице, но при такой ширине экрана он скрыт. Откройте сайт на другом устройстве или измените ширину окна.</p>`:`<p>Объекта «${e(objName(i.object_id,i))}» больше нет на странице «${e(pageName())}» и в её окнах: его изменили или удалили.</p>`,`<button data-act="stop-close">К странице</button><button class="dr-primary" data-act="issue" data-key="${e(i.id)}">К замечанию</button>`);
 }
 reg.addEventListener('input',ev=>{const f=ev.target.dataset.filter;if(!f)return;regState[f]=ev.target.value;regPage=1;renderRegistry();});
 reg.addEventListener('change',ev=>{const f=ev.target.dataset.filter;if(!f)return;regState[f]=ev.target.value;regPage=1;renderRegistry();});
@@ -189,5 +346,5 @@ root.addEventListener('paste',ev=>{if(!$('#dr-create')||layer.hidden||working)re
 root.addEventListener('click',async ev=>{if(working)return;if(ev.target.classList.contains('dr-back')){close();return;}const b=ev.target.closest('button');if(!b)return;if(b.classList.contains('dr-fab')){stopSpot();home();return;}switch(b.dataset.act){case 'email-login':login();break;case 'password-login':passwordLogin();break;case 'auth-switch':try{await checked(connect().auth.signOut({scope:'local'}));resetReviewSession();login();}catch(err){message(errorText(err));}break;case 'otp-resend':if(Date.now()<reviewOtpNext)break;working=true;b.disabled=true;try{await sendReviewOtp(reviewOtpEmail,reviewOtpName);}catch(err){message('Не удалось отправить код. Попробуйте позже.');b.disabled=false;}finally{working=false;}break;case 'reg-exit':hideRegistry();$('.dr-fab').focus();break;case 'reg-reload':list();break;case 'reg-date':openReviewDate(b);break;case 'reg-export':exportRegistry();break;case 'reg-stat':regState.status=b.dataset.key;regPage=1;buildRegistry();break;case 'reg-reset':regState={};regPage=1;buildRegistry();break;case 'reg-prev':regPage--;renderRegistry();break;case 'reg-next':regPage++;renderRegistry();break;case 'reg-object':if(regDetail)goToIssueObject(regDetail);break;case 'spot-back':{const id=spotState?.issue;stopSpot();if(id)detail(id);break;}case 'spot-close':stopSpot();break;case 'stop-close':mode(false);close();break;case 'pick-files':$('#dr-upload-input')?.click();break;case 'remove-file':{const item=uploadItems.splice(Number(b.dataset.index),1)[0];if(item)window.URL.revokeObjectURL(item.url);renderUploads();uploadError('');break;}case 'close':close();break;case 'home':home();break;case 'start':mode(true);close();break;case 'stop':mode(false);break;case 'page':{mode(false);if(S.role!==b.dataset.role)switchRole(b.dataset.role);go(b.dataset.key);mode(true);close();break;}case 'registry':list();break;case 'issue':detail(b.dataset.key);break;case 'issue-delete':askDelete();break;case 'issue-delete-confirm':await deleteIssue(b.dataset.key);break;case 'logout':try{await checked(api.auth.signOut());resetReviewSession();login();}catch(err){message(errorText(err));}break;}});
 root.addEventListener('change',ev=>{if(ev.target.id==='dr-upload-input'){addUploads([...ev.target.files]);ev.target.value='';return;}if(ev.target.id==='dr-parent'&&ev.target.value!==''){const i=Number(ev.target.value),o=ancestors[i];if(o){ancestors=ancestors.slice(i+1);openObject(o);}}});
 
-root.addEventListener('submit',async ev=>{ev.preventDefault();if(working)return;const f=ev.target, data=new FormData(f), decision=ev.submitter?.value;working=true;const oldButtons=[...root.querySelectorAll('button')].map(b=>[b,b.disabled]);oldButtons.forEach(([b])=>b.disabled=true);try{if(!['dr-login','dr-email','dr-otp'].includes(f.id))await requireMember();if(f.id==='dr-email'){const email=String(data.get('email')||'').trim().toLowerCase(),name=String(data.get('display_name')||'').trim();if(!name||name.length>100)throw Error('Введите имя длиной до 100 символов.');if(email===reviewOtpEmail&&Date.now()<reviewOtpNext){codeForm();}else await sendReviewOtp(email,name);}else if(f.id==='dr-otp'){const token=String(data.get('token')||'').trim();if(!/^[0-9]{6}$/.test(token))throw Error('Введите шестизначный код.');await checked(connect().auth.verifyOtp({email:reviewOtpEmail,token,type:'email'}));reviewOtpEmail='';reviewOtpName='';reviewOtpNext=0;working=false;await home();}else if(f.id==='dr-login'){await checked(connect().auth.signInWithPassword({email:String(data.get('email')).trim(),password:String(data.get('password'))}));working=false;await home();}else if(f.id==='dr-create'){const comment=String(data.get('comment')).trim(),files=uploadItems.map(item=>item.file);if(!comment)throw Error('Введите комментарий.');if(files.length>3||files.some(f=>f.size>5242880||!['image/jpeg','image/png','image/webp'].includes(f.type)))throw Error('Допустимо до 3 изображений JPEG, PNG или WebP размером до 5 МБ.');for(const file of files)await verifyImage(file);const i=await checked(api.from('design_issues').insert({object_id:selected.id,type:data.get('type'),comment,design_version:'v18'}).select('id').single());let failures=0;for(const file of files){try{const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];const path=`${member.id}/${i.id}/${crypto.randomUUID()}.${ext}`;await checked(api.storage.from(bucket).upload(path,file,{contentType:file.type,upsert:false}));await checked(api.from('issue_attachments').insert({issue_id:i.id,storage_path:path,kind:'example'}));}catch(err){failures++;console.warn('Attachment upload:',err?.message||err);}}await openObject(currentObject);message(failures?`Замечание сохранено. Не удалось прикрепить ${failures} файл(а). Не отправляйте замечание повторно.`:'Замечание сохранено в PostgreSQL.',failures?'error':'success');}else if(f.id==='dr-status'){if(member.role!=='admin')throw Error('Изменять статус и приоритет может только разработчик.');const status=data.get('status'),priority=data.get('priority');if(regDetail?.status===status&&regDetail?.priority===priority){message('Нет изменений.','success');return;}const saved=await checked(api.from('design_issues').update({status,priority}).eq('id',f.dataset.id).eq('updated_at',f.dataset.updated).select('id,status,priority,updated_at').maybeSingle());if(!saved)throw Error('Замечание уже изменено другим участником. Откройте его заново.');updateRegistryRow(saved);await detail(f.dataset.id);message('Изменения сохранены.','success');}else if(f.id==='dr-verify'){if(!['closed','in_progress'].includes(decision))return;let saved=await checked(api.rpc('review_issue_decision',{p_issue_id:f.dataset.id,p_expected_status:f.dataset.status,p_decision:decision}));if(Array.isArray(saved))saved=saved[0];if(!saved)throw Error('Не удалось сохранить решение.');updateRegistryRow(saved);await detail(f.dataset.id);message(decision==='closed'?'Исправление подтверждено.':'Замечание возвращено в работу.','success');}}catch(err){if(f.id==='dr-otp')message('Не удалось подтвердить код. Проверьте последнее письмо или запросите новый код.');else if(f.id==='dr-email')message('Не удалось отправить код. Проверьте почту и повторите попытку позже.');else message(errorText(err));}finally{working=false;oldButtons.forEach(([b,disabled])=>{if(b.isConnected)b.disabled=disabled;});renderUploads();}});
+root.addEventListener('submit',async ev=>{ev.preventDefault();if(working)return;const f=ev.target, data=new FormData(f), decision=ev.submitter?.value;working=true;const oldButtons=[...root.querySelectorAll('button')].map(b=>[b,b.disabled]);oldButtons.forEach(([b])=>b.disabled=true);try{if(!['dr-login','dr-email','dr-otp'].includes(f.id))await requireMember();if(f.id==='dr-email'){const email=String(data.get('email')||'').trim().toLowerCase(),name=String(data.get('display_name')||'').trim();if(!name||name.length>100)throw Error('Введите имя длиной до 100 символов.');if(email===reviewOtpEmail&&Date.now()<reviewOtpNext){codeForm();}else await sendReviewOtp(email,name);}else if(f.id==='dr-otp'){const token=String(data.get('token')||'').trim();if(!/^[0-9]{6}$/.test(token))throw Error('Введите шестизначный код.');await checked(connect().auth.verifyOtp({email:reviewOtpEmail,token,type:'email'}));reviewOtpEmail='';reviewOtpName='';reviewOtpNext=0;working=false;await home();}else if(f.id==='dr-login'){await checked(connect().auth.signInWithPassword({email:String(data.get('email')).trim(),password:String(data.get('password'))}));working=false;await home();}else if(f.id==='dr-create'){const comment=String(data.get('comment')).trim(),files=uploadItems.map(item=>item.file);if(!comment)throw Error('Введите комментарий.');if(files.length>3||files.some(f=>f.size>5242880||!['image/jpeg','image/png','image/webp'].includes(f.type)))throw Error('Допустимо до 3 изображений JPEG, PNG или WebP размером до 5 МБ.');for(const file of files)await verifyImage(file);const i=await checked(api.from('design_issues').insert({object_id:selected.id,type:data.get('type'),comment,design_version:['v18',currentObject?.title].filter(Boolean).join(' · ').slice(0,80)}).select('id').single());let failures=0;for(const file of files){try{const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];const path=`${member.id}/${i.id}/${crypto.randomUUID()}.${ext}`;await checked(api.storage.from(bucket).upload(path,file,{contentType:file.type,upsert:false}));await checked(api.from('issue_attachments').insert({issue_id:i.id,storage_path:path,kind:'example'}));}catch(err){failures++;console.warn('Attachment upload:',err?.message||err);}}await openObject(currentObject);message(failures?`Замечание сохранено. Не удалось прикрепить ${failures} файл(а). Не отправляйте замечание повторно.`:'Замечание сохранено в PostgreSQL.',failures?'error':'success');}else if(f.id==='dr-status'){if(member.role!=='admin')throw Error('Изменять статус и приоритет может только разработчик.');const status=data.get('status'),priority=data.get('priority');if(regDetail?.status===status&&regDetail?.priority===priority){message('Нет изменений.','success');return;}const saved=await checked(api.from('design_issues').update({status,priority}).eq('id',f.dataset.id).eq('updated_at',f.dataset.updated).select('id,status,priority,updated_at').maybeSingle());if(!saved)throw Error('Замечание уже изменено другим участником. Откройте его заново.');updateRegistryRow(saved);await detail(f.dataset.id);message('Изменения сохранены.','success');}else if(f.id==='dr-verify'){if(!['closed','in_progress'].includes(decision))return;let saved=await checked(api.rpc('review_issue_decision',{p_issue_id:f.dataset.id,p_expected_status:f.dataset.status,p_decision:decision}));if(Array.isArray(saved))saved=saved[0];if(!saved)throw Error('Не удалось сохранить решение.');updateRegistryRow(saved);await detail(f.dataset.id);message(decision==='closed'?'Исправление подтверждено.':'Замечание возвращено в работу.','success');}}catch(err){if(f.id==='dr-otp')message('Не удалось подтвердить код. Проверьте последнее письмо или запросите новый код.');else if(f.id==='dr-email')message('Не удалось отправить код. Проверьте почту и повторите попытку позже.');else message(errorText(err));}finally{working=false;oldButtons.forEach(([b,disabled])=>{if(b.isConnected)b.disabled=disabled;});renderUploads();}});
 })();

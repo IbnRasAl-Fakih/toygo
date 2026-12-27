@@ -50,6 +50,7 @@ const paths = {
   edit: '<path d="m4 16 12-12 4 4L8 20H4zM14 6l4 4"/>',
   phone: '<path d="M6 3 3 6c0 8 7 15 15 15l3-3-5-5-3 3-5-5 3-3z"/>',
   filter: '<path d="M4 6h16M7 12h10m-7 6h4"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3h.01"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 1-1 2-1 2m0 3h.01"/>',
   file: '<path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h8"/>',
   spark:

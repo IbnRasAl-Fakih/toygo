@@ -5551,3 +5551,16 @@ body.quiet { --bg: #faf7f0; --surface: #f2ece0; --field: #fdfbf6; --line: #e0d7c
 .lead-sent-modal > .row:first-child { flex-wrap: nowrap; }
 @media (max-width: 480px) { .lead-sent__list img { width: 64px; height: 64px; } .lead-sent__list li { gap: 12px; } .lead-sent__list a { gap: 6px; font-size: 16px; } .lead-sent-modal .actions-end { display: grid; } .lead-sent-modal .actions-end .btn:last-child { order: -1; } }
 @media (max-width: 359px) { .lead-sent__list img { display: none; } }
+
+/* ---------- Request form: more guests than the hall can seat ---------- */
+.lead-capacity { display: flex; align-items: flex-start; gap: 10px; margin: -4px 0 16px; padding: 11px 13px; border: 1px solid #e3b3ae; border-radius: 11px; background: #fbeae4; color: #8f2335; font-size: 14px; line-height: 1.4; }
+.lead-capacity[hidden] { display: none; }
+.lead-capacity .ic { flex: none; width: 20px; height: 20px; }
+.lead-capacity div, .lead-capacity strong { display: grid; gap: 3px; }
+.lead-capacity span { color: var(--ink); }
+.field input[aria-invalid="true"] { border-color: #a5283b; }
+
+/* ---------- Required fields: a red star right after the label ---------- */
+.field.is-required { display: block; }
+.field.is-required > :is(input, .custom-control) { margin-top: 6px; }
+.field__star { color: #c62828; font-weight: 700; }

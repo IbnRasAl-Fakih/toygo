@@ -77,3 +77,6 @@ body:has(#dr-root .dr-reg:not([hidden])) .control-popup :is(.select-popup__optio
 #dr-root .dr-spot-bar .dr-spot-close { padding: 4px 8px; background: none; color: #1f2933; font-size: 24px; line-height: 1; }
 #dr-root.dr-spotting .dr-fab { display: none; }
 @media (max-width: 720px) { #dr-root .dr-spot-bar { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
+#dr-root .dr-cover { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; gap: 14px; background: #fff; color: #1f2933; font-size: 16px; }
+#dr-root .dr-cover i { width: 26px; height: 26px; border: 3px solid #dfe5e2; border-top-color: #0e5a45; border-radius: 50%; animation: dr-turn .8s linear infinite; }
+@keyframes dr-turn { to { transform: rotate(1turn); } }
