@@ -62,12 +62,12 @@ function pickEvent(type) {
 // Choosing «Ас» inside a request opened in the festive section moves the request to the calm one.
 function pickLeadEvent(type) {
   if (!isQuietEvent(type) || quiet()) return;
-  const date = get("ld"), guests = +get("lg"), hall = leadTargets.find((id) => quietHalls[id]);
+  const date = get("ld"), guests = +get("lg"), name = get("lfio"), hall = leadTargets.find((id) => quietHalls[id]);
   closeModal();
   setEvent(type);
   if (date) S.date = date;
   if (guests > 0) S.guests = guests;
-  if (hall) { go("detail", hall); startLead([hall]); }
+  if (hall) { go("detail", hall); startLead([hall]); document.getElementById("lfio").value = name; }
   else { go("catalog"); toast("Показываем залы для аса и поминальных обедов"); }
 }
 
@@ -97,7 +97,7 @@ function quietBanner(title, text, photo, cls = "") {
   return `<section class="quiet-banner ${cls}"><img src="${photo}" alt=""><div><h1>${title}</h1><p>${text}</p></div></section>`;
 }
 function quietSearch() {
-  return `<div class="search quiet-search"><label><small>${I("file")} Мероприятие</small>${select("hevent", quietEvents, S.event)}</label><label><small>${I("calendar")} Дата</small>${input("hdate", S.date, "date", futureOnly() + ' data-placeholder="Когда планируется?"')}</label><label><small>${I("users")} Количество гостей</small>${input("hguests", S.guests || "", "number", 'min="1" placeholder="Например, 100"')}</label><label><small>${I("list")} Меню</small>${select("hmenu", quietMenus, S.quietMenu)}</label>${btn("Найти зал", "searchQuiet()", "", "search")}</div>`;
+  return `<div class="search quiet-search"><label><small>${I("file")} Мероприятие</small>${select("hevent", quietEvents, S.event)}</label><label><small>${I("calendar")} Дата</small>${input("hdate", S.date, "date", futureOnly() + ' data-placeholder="Когда планируется?"')}</label><label><small>${I("users")} Количество гостей</small>${groupedInput("hguests", S.guests || "", 'placeholder="Например, 100"')}</label><label><small>${I("list")} Меню</small>${select("hmenu", quietMenus, S.quietMenu)}</label>${btn("Найти зал", "searchQuiet()", "", "search")}</div>`;
 }
 function searchQuiet() {
   setEvent(get("hevent"));
@@ -133,9 +133,9 @@ function quietPlan() {
   const menuId = v ? (v.menus[S.quietMenu] ? S.quietMenu : Object.keys(v.menus)[0]) : S.quietMenu;
   const checked = S.plannerTasks?.quiet || [], notes = S.plannerNotes?.quiet || "";
   return `<div class="quiet-plan">${quietBanner("Мой план", "Дата, зал, меню и список дел в одном месте", "img/quiet/tea.jpg")}
-  <section class="panel quiet-plan__fields">${field("Мероприятие", select("pevent", quietEvents, S.event, `onchange="set('event',this.value)"`))}${field("Дата", input("pdate", S.date, "date", futureOnly() + ` onchange="set('date',this.value)"`))}${field("Количество гостей", input("pguests", S.guests || "", "number", `min="1" onchange="set('guests',Math.max(0,+this.value||0))"`))}${field("Меню", select("pmenu", v ? Object.keys(v.menus).map((k) => [k, menuName(k)]) : quietMenus, menuId, `onchange="set('quietMenu',this.value)"`))}</section>
+  <section class="panel quiet-plan__fields">${field("Мероприятие", select("pevent", quietEvents, S.event, `onchange="set('event',this.value)"`))}${field("Дата", input("pdate", S.date, "date", futureOnly() + ` onchange="set('date',this.value)"`))}${field("Количество гостей", groupedInput("pguests", S.guests || "", `onchange="set('guests',+get('pguests')||0)"`))}${field("Меню", select("pmenu", v ? Object.keys(v.menus).map((k) => [k, menuName(k)]) : quietMenus, menuId, `onchange="set('quietMenu',this.value)"`))}</section>
   <div class="quiet-plan__grid"><section class="panel stack"><h2>Зал</h2>${v ? card(v) + `<button class="linkbtn" onclick="removeSelected(${v.id})">Убрать из плана</button>` : `<div class="quiet-nohall">${emptyArt("table")}<p>Зал пока не выбран</p></div><div class="actions-end">${btn("Подобрать зал", "go('catalog')")}</div>`}</section>
-  <div class="stack">${v ? `<section class="panel stack"><h2>Примерная стоимость</h2><p>${menuName(menuId)}: ${fmt(v.menus[menuId])} за гостя${S.guests ? `, гостей: ${S.guests}` : ""}</p><strong class="quiet-total">${S.guests ? fmt(v.menus[menuId] * S.guests) : "Укажите количество гостей"}</strong>${btn("Оставить заявку", `startLead([${v.id}])`, "", "mail")}</section>` : ""}
+  <div class="stack">${v ? `<section class="panel stack"><h2>Примерная стоимость</h2><p>${menuName(menuId)}: ${fmt(v.menus[menuId])} за гостя${S.guests ? `, гостей: ${groupDigits(S.guests)}` : ""}</p><strong class="quiet-total">${S.guests ? fmt(v.menus[menuId] * S.guests) : "Укажите количество гостей"}</strong>${btn("Оставить заявку", `startLead([${v.id}])`, "", "mail")}</section>` : ""}
   <section class="panel stack"><div class="row between"><h2>Список дел</h2><small>${checked.length} из ${quietTasks.length}</small></div><progress class="quiet-progress" max="${quietTasks.length}" value="${checked.length}" aria-label="Выполнено дел"></progress><div class="quiet-tasks">${quietTasks.map((t, i) => `<label class="check"><input type="checkbox" ${checked.includes(i) ? "checked" : ""} onchange="togglePlannerTask(${i},this.checked)"> ${t}</label>`).join("")}</div></section>
   <section class="panel stack"><div class="row between"><h2>Заметки</h2><button class="linkbtn" onclick="editPlannerNotes()">Изменить</button></div><p>${notes ? esc(notes) : "Здесь можно записать важные детали."}</p></section></div></div></div>`;
 }

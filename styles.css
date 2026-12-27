@@ -5198,7 +5198,7 @@ body.object-sidebar-open { overflow: hidden; }
 .partner-application-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-right: 8px; padding: 0 16px 8px 24px; scrollbar-width: thin; scrollbar-color: var(--gold-line) transparent; }
 .partner-application-content::-webkit-scrollbar { width: 5px; }
 .partner-application-content::-webkit-scrollbar-track { background: transparent; }
-.partner-application-content::-webkit-scrollbar-thumb { background: var(--gold-line); border-radius: 8px; }
+.partner-application-content::-webkit-scrollbar-thumb { background: var(--gold-line); border: 0; border-radius: 8px; }
 .partner-application-footer { flex: none; display: flex; justify-content: flex-end; padding: 16px 24px; border-top: 1px solid var(--line); background: var(--surface); }
 
 /* V25 provenance labels, existing card hierarchy retained. */
@@ -5523,3 +5523,31 @@ body.quiet { --bg: #faf7f0; --surface: #f2ece0; --field: #fdfbf6; --line: #e0d7c
 @media (max-width: 720px) { .toy-layout, .toy-main, .toy-service__body { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1100px) and (min-width: 721px) { .catalog-filter__more { margin-left: auto; } }
 @media (max-width: 380px) { .toy-extra { flex-wrap: wrap; } .toy-extra .btn { margin-left: auto; } }
+
+/* ---------- Modal scrollbar: a slim thumb inside the rounded window, no arrows or track ---------- */
+@supports selector(::-webkit-scrollbar) { .modal, .partner-application-content { scrollbar-width: auto; scrollbar-color: auto; } }
+@supports not selector(::-webkit-scrollbar) { .modal { scrollbar-color: var(--gold-line) transparent; } }
+.modal::-webkit-scrollbar { width: 14px; }
+.modal::-webkit-scrollbar-track { background: transparent; margin-block: 22px; }
+.modal::-webkit-scrollbar-thumb { background: var(--gold-line) content-box; border: solid transparent; border-width: 0 6px 0 2px; border-radius: 10px; }
+.modal::-webkit-scrollbar-thumb:hover { background: var(--gold) content-box; }
+
+/* ---------- Request sent: a round badge, then each partner with a phone number ---------- */
+.lead-sent { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.lead-sent__badge { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 50%; background: var(--p); color: #fffaf0; box-shadow: 0 0 0 7px var(--gold-soft); }
+.lead-sent__badge .ic { width: 32px; height: 32px; stroke-width: 2.4; }
+.lead-sent h3 { font-size: 20px; }
+.lead-sent p { max-width: 38ch; line-height: 1.5; text-wrap: balance; }
+.lead-sent__list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.lead-sent__list li { display: flex; align-items: center; gap: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); }
+.lead-sent__list img { flex: none; width: 96px; height: 96px; object-fit: cover; border-radius: 11px; }
+.lead-sent__list div { display: grid; justify-items: start; gap: 3px; min-width: 0; }
+.lead-sent__list strong { font-size: 17px; }
+.lead-sent__list small { color: var(--muted); font-size: 13px; }
+.lead-sent__list a { display: inline-flex; align-items: center; gap: 8px; margin-top: 5px; color: var(--p); font-size: 18px; font-weight: 700; white-space: nowrap; text-decoration: none; }
+.lead-sent__list a:hover { text-decoration: underline; }
+.lead-sent__list a .ic { width: 19px; height: 19px; }
+.lead-sent__note { margin-top: 14px; font-size: 14px; text-align: center; }
+.lead-sent-modal > .row:first-child { flex-wrap: nowrap; }
+@media (max-width: 480px) { .lead-sent__list img { width: 64px; height: 64px; } .lead-sent__list li { gap: 12px; } .lead-sent__list a { gap: 6px; font-size: 16px; } .lead-sent-modal .actions-end { display: grid; } .lead-sent-modal .actions-end .btn:last-child { order: -1; } }
+@media (max-width: 359px) { .lead-sent__list img { display: none; } }
