@@ -94,7 +94,7 @@ function enhanceControls(root) {
               month: "long",
               year: "numeric",
             })
-          : "Выберите дату"
+          : field.dataset.placeholder || "Выберите дату"
         : field.selectedOptions[0]?.textContent || "Выберите значение";
       trigger.innerHTML = "";
       const value = document.createElement("span");

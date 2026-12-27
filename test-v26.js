@@ -1,52 +1,69 @@
-const vm=require('vm'),fs=require('fs'),assert=require('assert');
-const scope={console,matchMedia:()=>({matches:false,addEventListener(){}}), structuredClone, localStorage:{getItem:()=>null,setItem:()=>{}},document:{addEventListener(){},getElementById(){return null}},window:{addEventListener(){}}};
-const context=vm.createContext(scope);
-for(const f of ['constants.js','real-data.js','catalog-enrichment.js','components.js','help-page.js','mytoy-page.js','partner-page.js','app.js']){
- const s=fs.readFileSync(f,'utf8').replace(/^render\(\);$/m,'');
- vm.runInContext(s,context,{filename:f});
-}
+// Catalogue checks: node test-v26.js
+const vm=require('vm'),fs=require('fs');
+const context=vm.createContext({console,URL,URLSearchParams,structuredClone,navigator:{},history:{},location:{pathname:'/',search:'',protocol:'http:',href:'http://localhost/'},matchMedia:()=>({matches:false,addEventListener(){}}),localStorage:{getItem:()=>null,setItem:()=>{}},document:{addEventListener(){},getElementById(){return null},querySelector(){return null}},window:{addEventListener(){}},fileExists:f=>fs.existsSync(f)});
+for(const f of ['constants.js','demo-data.js','components.js','help-page.js','mytoy-page.js','partner-page.js','routes.js','quiet.js','i18n.js','app.js'])
+  vm.runInContext(fs.readFileSync(f,'utf8').replace(/^(startTranslation|bootRoute|render)\(\);\r?$/gm,''),context,{filename:f});
 vm.runInContext(`
-  if(realVenues.length!==120||new Set(realVenues.map(v=>v.id)).size!==120)throw Error('IDs');
-  if(V(1).name!=='Kuanysh Grand Hall'||V(2).name!=='Parasat'||V(16).name!=='Bloom Atelier')throw Error('Legacy IDs');
-  if(cats.length!==6)throw Error('Categories');
-  for(const city of ['Алматы','Астана'])for(let cat=0;cat<6;cat++){
-    Object.assign(S,{city,cat,budget:99999999,guests:0,district:'Все районы',only:false,query:''});
+  const fail=m=>{throw Error(m)};
+  if(new Set(venues.map(v=>v.id)).size!==40||new Set(venues.map(v=>v.slug)).size!==40)fail('IDs or slugs');
+  if(cats.length!==6||catSeo.length!==6||new Set(cats.map(c=>c[1])).size!==6)fail('Categories and their icons');
+  if(S.date!==''||S.events[0].date!=='')fail('Date must be empty by default');
+  for(const v of venues){
+    if(v.city!=='Алматы'||!v.about||!v.price||!v.photos.length)fail('Data '+v.id);
+    if(v.photos.some(p=>!fileExists(p.url)))fail('Missing picture '+v.id);
+    if(v.cat===0&&(!Number.isFinite(v.lat)||!v.cap))fail('Hall '+v.id);
+  }
+  for(let cat=0;cat<6;cat++){
+    Object.assign(S,{cat,budget:0,guests:0,district:'Все районы',only:false,query:'',date:'',view:'list'});
     const h=catalog();
-    if((h.match(/<article class="card result"/g)||[]).length!==(city==='Алматы'&&cat===0?11:10))throw Error(city+' '+cat);
-    for(const v of realVenues.filter(x=>x.city===city&&x.cat===cat)){
-      currentId=v.id;
-      for(const tab of ['Обзор',cat===0?'Залы и пакеты':'Услуги и цены','Доступность','Отзывы','Условия']){
-        detailTab=tab;
-        const d=detail();
-        if(/источник/i.test(d)||cat!==0&&/2gis|2гис|Залы и пакеты|Вместимость/i.test(d)) throw Error("category content "+v.id);
-        if(!d.includes(v.name)||d.includes('от 0 ₸')||d.includes('★ null'))throw Error(v.id+' '+tab);
-      }
+    if((h.match(/<article class="card result"/g)||[]).length!==venues.filter(v=>v.cat===cat).length)fail('Catalogue '+cat);
+    if(/Требует подтверждения|Астан/.test(h))fail('Old text in catalogue '+cat);
+    for(const v of venues.filter(v=>v.cat===cat))for(const tab of ['Обзор','Цены','Даты','Отзывы','Условия'])for(const date of ['','2027-06-20']){
+      currentId=v.id;detailTab=tab;S.date=date;const d=detail();
+      if(!d.includes(v.name)||/undefined|NaN|null/.test(d))fail(v.id+' '+tab);
+      if((d.match(new RegExp('<h3[^>]*>'+v.resource+'</h3>','g'))||[]).length)fail('Repeated type heading '+v.id);
+      if(!d.includes('shareOffer('+v.id+')'))fail('Share '+v.id);
     }
   }
-  if(catalogueVenues.length!==121)throw Error('Deduplicated catalogue count');
-  if(!catalogueVenues.find(v=>v.id===1&&Number.isFinite(v.lat))||!catalogueVenues.find(v=>v.id===2&&Number.isFinite(v.lng)))throw Error('Preserved coordinates');
-  Object.assign(S,{city:'Алматы',cat:0,view:'map',budget:99999999,guests:0,district:'Все районы',only:false,query:''});
-  if(!catalog().includes('id="catalog-map"')||catalogMapVenues.filter(v=>Number.isFinite(v.lat)).length!==11)throw Error('Almaty map');
-  S.city='Астана';if(!catalog().includes('id="catalog-map"')||catalogMapVenues.filter(v=>Number.isFinite(v.lat)).length!==10)throw Error('Astana map');
-  if(catalog().includes('catalog-results__grid'))throw Error('Map contains list');
-  for(const hall of catalogueVenues.filter(v=>v.cat===0)){
-    currentId=hall.id;
-    detailTab='Отзывы';
-    if(!detail().includes('empty-reviews')||!detail().includes('Залы и пакеты'))throw Error('Hall '+hall.id);
-  }
-  S.partnerReviews=[];
-  if(!reviewPage14().includes('empty-reviews')||!a17Results('reviews').includes('empty-reviews'))throw Error('Review empty state');
-  if(a17List('partners').includes('Заявки на партнёрство'))throw Error('Partner queue');
-  detailTab='Обзор';
-  currentId=1;if(!detail().includes('Kuanysh Grand Hall'))throw Error('Existing venue detail');
-  S.fav=[1,2500,2510]; S.cmp=[2500,2510]; S.selected=[2500,2560,2580,2611];
-  for(const h of [home(),favorite(),compare(),mytoy()])if(h.includes('undefined')||h.includes('NaN'))console.log(h.slice(0,100),h.match(/.{0,20}(?:undefined|NaN).{0,30}/g)?.slice(0,6));
-  for(const v of catalogueVenues){
-  if(!v.about||Boolean(v.gisSearch)!==(v.cat===0))throw Error('missing description or 2GIS search '+v.id);
-  if(v.photos.some(p=>!p.url.startsWith('https://')||!p.source.startsWith('https://')))throw Error('invalid media '+v.id);
-  if(v.cat===0 && (!v.coordinateSource||!Number.isFinite(v.lat)||!Number.isFinite(v.lng)))throw Error('missing coordinate '+v.id);
-  if(v.real && /Демо-иллюстрация/.test(photo(v)))throw Error('demo photo');
-}
-console.log(JSON.stringify({count:catalogueVenues.length,photo:catalogueVenues.filter(v=>v.photos.length).length,photos:catalogueVenues.reduce((n,v)=>n+v.photos.length,0),social:catalogueVenues.filter(v=>v.instagram).length,gis:catalogueVenues.filter(v=>v.gis).length,coords:catalogueVenues.filter(v=>v.cat===0&&v.coordinateSource&&Number.isFinite(v.lat)).length,uniqueCopy:catalogueVenues.filter(v=>v.copy).length,missingPhoto:catalogueVenues.filter(v=>!v.photos.length).map(v=>v.name)}));
-console.log('120 records, 12 city/category groups, 600 detail templates, home/favorites/compare/planner passed');
+  S.cat=0;S.date='2027-06-20';S.only=true;
+  if(catalogMapVenues.length===0)fail('Empty');catalog();
+  if(!catalogMapVenues.length||catalogMapVenues.some(v=>offerState(v)!=='AVAILABLE'))fail('Free dates filter');
+  S.only=false;S.view='map';if(!catalog().includes('id="catalog-map"'))fail('Map');
+  const share=shareData(3);
+  if(share.url!=='http://localhost/?offer=alma-vals'||!share.text.includes('Алма Вальс'))fail('Share link '+share.url);
+  location.search='?offer=alma-vals';if(readRoute().id!==3)fail('Offer route');
+  location.search='';location.pathname='/almaty/banketnye-zaly/alma-vals/';if(readRoute().id!==3)fail('Readable route');
+  location.pathname='/almaty/dekor/';if(readRoute().cat!==4)fail('Category route');location.pathname='/';
+  S.fav=[1,11];S.cmp=[1,2];S.selected=[1,11,17];
+  for(const h of [home(),favorite(),compare(),mytoy(),partnerPage(),helpPage()])if(/undefined|NaN|Астан|Казахстану/.test(h))fail('Page text: '+h.match(/.{0,40}(undefined|NaN|Астан|Казахстану).{0,20}/)[0]);
+  // Calm section: nothing festive on any page, own lists, own addresses.
+  Object.assign(S,{fav:[1,17],cmp:[1,2],date:'2027-06-20',cat:3,page:'home'});
+  if(!home().includes('Ас и поминальные обеды'))fail('No calm entrance on the home page');
+  setEvent('Ас');
+  if(!quiet()||S.fav.length||S.cmp.length||S.selected.length||S.date||S.cat)fail('Festive lists leaked into the calm section');
+  const festive=/Мой той|Топ<|★|[♡♥❤🎉🎊]|праздник|Праздник|свадьб|Свадьб|тамад|Ведущ|Декор|Видео|жених|hero-wedding|mytoy-hero|help-hero|iconbtn--favorite|undefined|NaN/;
+  const calmHalls=venues.filter(v=>quietHalls[v.id]);
+  const calmPages=()=>({header:header(),footer:footer(),home:home(),catalog:catalog(),favorites:favorite(),compare:compare(),plan:mytoy(),help:helpPage(),leads:clientLeads()});
+  const checkCalm=pages=>{for(const [name,h] of Object.entries(pages)){const m=h.match(festive);if(m)fail('Festive in calm '+name+': '+h.slice(Math.max(0,m.index-40),m.index+30));}};
+  checkCalm(calmPages());
+  for(const v of calmHalls){if(quietHall(v).photos.some(p=>!fileExists(p.url)))fail('Missing calm picture '+v.id);currentId=v.id;for(const tab of ['Обзор','Меню','Даты','Отзывы','Условия'])for(const date of ['','2027-06-20']){detailTab=tab;S.date=date;checkCalm({['detail '+v.id+' '+tab]:detail()});}}
+  Object.assign(S,{fav:[1,5],cmp:[1,8],selected:[8],leads:[{id:'T1',listing:1,event:'Свадьба',status:'NEW'},{id:'T2',listing:8,event:'Ас',status:'NEW',guests:90}]});
+  checkCalm(calmPages());
+  if(clientLeads().includes('T1'))fail('Wedding request shown in the calm section');
+  S.quietMenu='own';if(quietOffers().length!==calmHalls.filter(v=>quietHalls[v.id].menus.own).length||V(8).price!==4000)fail('Menu filter');S.quietMenu='any';
+  if(!shareData(8).url.endsWith('?offer=tau-samaly&section=as')||!shareData(8).text.includes('поминального обеда'))fail('Calm share link');
+  setEvent('Свадьба');if(S.fav.join()!=='1,17'||S.date!=='2027-06-20'||S.cat!==3)fail('Festive lists were not restored');
+  location.pathname='/almaty/as/';if(readRoute().page!=='home'||!readRoute().quiet)fail('Calm home route');
+  location.pathname='/almaty/as/zaly/';if(readRoute().page!=='catalog'||!readRoute().quiet)fail('Calm catalogue route');
+  location.pathname='/almaty/as/tau-samaly/';if(readRoute().id!==8||!readRoute().quiet)fail('Calm hall route');
+  location.pathname='/almaty/as/inzhu-saray/';if(readRoute().page!=='catalog')fail('Unsuitable hall in the calm section');location.pathname='/';
+  S.role='partner';for(const [p] of pnav){S.page=p;if(/undefined|NaN/.test(workspace()))fail('Partner '+p);}
+  S.role='admin';for(const [p] of anav){S.page=p;if(/undefined|NaN/.test(workspace()))fail('Admin '+p);}
+  const kkMissing=[...venues.flatMap(v=>[v.resource,v.space,v.about]),...Object.values(perkNames),...cats.map(c=>c[0]),...catSeo.flatMap(c=>[c.h1,c.heading,...c.text]),...offerIncludes.flat()].filter(t=>/[а-яё]/i.test(t)&&!Object.hasOwn(kkText,t)&&!['Лофт','Фото'].includes(t));
+  if(kkMissing.length)fail('No Kazakh text: '+kkMissing.join(' | '));
+  if(translateText('Дату 20 июня уточнить у партнёра')!=='20 маусым: серіктестен нақтылаңыз'||translateText('Медеуский район, ближе к горам')!=='Медеу ауданы, тауға жақын')fail('Kazakh rules');
+  S.role='client';Object.assign(S,{cat:0,page:'catalog',event:'Корпоратив',view:'list',only:false,query:'',extra:{type:'',rating:0,perks:['kids']}});
+  if((catalog().match(/card result/g)||[]).length!==3||!catalog().includes('filter-count">1<'))fail('Extra filters');
+  Object.assign(S,noFilters(),{event:'Тұсаукесер'});if(catalog().includes('Алма Вальс'))fail('Event filter');
+  console.log('40 fictional offers, 6 categories, 400 detail templates, routes, sharing, calm section and all pages passed');
 `,context);
