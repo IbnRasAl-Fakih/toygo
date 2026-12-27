@@ -1900,26 +1900,6 @@ td strong {
 .help-page {
   color: #12201a;
 }
-.help-breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 12px;
-  margin-bottom: 16px;
-}
-.help-breadcrumb button {
-  padding: 0;
-  color: inherit;
-  font-size: inherit;
-}
-.help-breadcrumb button:first-child {
-  color: var(--p);
-}
-.help-breadcrumb .ic {
-  width: 16px;
-  height: 16px;
-}
 .help-hero {
   display: grid;
   grid-template-columns: 48% 52%;
@@ -5558,9 +5538,25 @@ body.quiet { --bg: #faf7f0; --surface: #f2ece0; --field: #fdfbf6; --line: #e0d7c
 .lead-capacity .ic { flex: none; width: 20px; height: 20px; }
 .lead-capacity div, .lead-capacity strong { display: grid; gap: 3px; }
 .lead-capacity span { color: var(--ink); }
-.field input[aria-invalid="true"] { border-color: #a5283b; }
 
 /* ---------- Required fields: a red star right after the label ---------- */
 .field.is-required { display: block; }
-.field.is-required > :is(input, .custom-control) { margin-top: 6px; }
+.field.is-required > :is(input, textarea, .custom-control) { margin-top: 6px; vertical-align: top; }
 .field__star { color: #c62828; font-weight: 700; }
+
+/* ---------- Fields that stop a form from being sent: red until they are right ---------- */
+:is(.field, .check).is-invalid { color: #c62828; }
+.field.is-invalid :is(input, textarea, .custom-control__trigger, .phone-control),
+.otp-control.is-invalid .otp-cell,
+.p15-nps.is-invalid button,
+.listing-photo-grid.is-invalid .listing-add-photo { border-color: #c62828; background: #fdebe7; box-shadow: 0 0 0 3px #c6282824; }
+.field.is-invalid .phone-control input { background: transparent; box-shadow: none; }
+.listing-photo-grid.is-invalid .listing-add-photo { color: #c62828; }
+.check.is-invalid > input { outline: 2px solid #c62828; outline-offset: 2px; border-radius: 2px; }
+.is-invalid :focus-visible { outline-color: #c62828; }
+/* The error message must not lie on top of the red fields: beside the side panel, or at the top edge when there is no room. */
+.is-invalid :is(input, textarea, button) { scroll-margin-block: 110px; }
+body:has(.object-sidebar) .toast--error { right: calc(min(500px, 100%) + 24px); }
+body:has(.listing-sidebar) .toast--error { right: calc(min(570px, 100%) + 24px); }
+@media (max-width: 1370px) { body:has(.modal) .toast--error { top: 12px; bottom: auto; } }
+@media (max-width: 1000px) { body:has(.object-sidebar) .toast--error { top: 12px; right: 16px; bottom: auto; } }

@@ -53,8 +53,9 @@ const btn = (t, act, cl = "", ic = "") =>
   `<button class="btn ${cl}" onclick="${act}">${ic ? I(ic) : ""}${t}</button>`;
 const icon = (n, act, on = false, label = n) =>
   `<button class="iconbtn ${n === "heart" ? "iconbtn--favorite" : n === "bookmark" ? "iconbtn--saved" : ""} ${on ? "on" : ""}" title="${label}" aria-label="${label}" ${n === "heart" || n === "bookmark" ? `aria-pressed="${on}"` : ""} onclick="${act}">${I(n)}</button>`;
-const field = (label, html) => `<label class="field">${label}${html}</label>`;
-const requiredField = (label, html) => `<label class="field is-required">${label} <span class="field__star" aria-hidden="true">*</span>${html}</label>`;
+// A label that ends with " *" makes the field required: the star turns red.
+const field = (label, html) => label.endsWith(" *") ? requiredField(label.slice(0, -2), html) : `<label class="field">${label}${html}</label>`;
+const requiredField = (label, html) => `<label class="field is-required">${label} <span class="field__star" aria-hidden="true">*</span>${html.replace(/<(input|select|textarea) /, '<$1 aria-required="true" ')}</label>`;
 const input = (id, value = "", type = "text", more = "") =>
   `<input id="${id}" type="${type}" value="${esc(value)}" ${more}>`;
 // Money and guest fields show digit groups (40 000) while typing; get() returns the bare number.
@@ -104,6 +105,38 @@ function toast(t, status = "info") {
   e.innerHTML = `<div class="toast toast--${type}" role="${type === "error" ? "alert" : "status"}">${symbol}<div class="toast__copy"><strong>${title}</strong><span>${esc(t)}</span></div><button type="button" class="toast__close" aria-label="Закрыть сообщение" onclick="dismissToast()">${I("x")}</button></div>`;
   clearTimeout(window.tt);
   window.tt = setTimeout(dismissToast, type === "error" ? 8000 : 5000);
+}
+// Form check. A form lists its problems as [is it wrong, field id or element, message]. All wrong fields turn red,
+// the first one gets the focus and the error toast says what to do. A field stays red until it is right.
+let formProblems = () => [];
+const problemBox = (target) => {
+  const el = typeof target === "string" ? document.getElementById(target) : target;
+  return el?.closest(".field, .check, .otp-control") || el;
+};
+function markInvalid(box, on) {
+  box.classList.toggle("is-invalid", on);
+  box.querySelectorAll("input, select, textarea").forEach((el) => on ? el.setAttribute("aria-invalid", "true") : el.removeAttribute("aria-invalid"));
+}
+function refreshInvalid() {
+  const marked = document.querySelectorAll(".is-invalid");
+  if (!marked.length) return;
+  const wrong = formProblems().filter(([bad]) => bad).map(([, target]) => problemBox(target));
+  marked.forEach((box) => { if (!wrong.includes(box)) markInvalid(box, false); });
+}
+document.addEventListener("input", refreshInvalid);
+document.addEventListener("change", refreshInvalid);
+function formValid(problems) {
+  formProblems = problems;
+  refreshInvalid();
+  const wrong = problems().filter(([bad]) => bad), boxes = [...new Set(wrong.map(([, target]) => problemBox(target)))].filter(Boolean);
+  if (!wrong.length) {
+    if (document.querySelector(".toast--error")) dismissToast();
+    return true;
+  }
+  boxes.forEach((box) => markInvalid(box, true));
+  [...(boxes[0]?.querySelectorAll("input, textarea, button") || [])].find((el) => el.getClientRects().length)?.focus();
+  toast(boxes.length > 1 ? "Заполните поля, выделенные красным" : wrong[0][2], "error");
+  return false;
 }
 function go(p, id) {
   partnerNavMobile16=false;
@@ -558,11 +591,11 @@ function eventModal(edit = false) {
   let e = S.events.find((x) => x.id === S.eventId);
   openModal(
     edit ? "Изменить мероприятие" : "Новое мероприятие",
-    `${field("Название", input("ename", edit ? e.name : ""))}${field("Тип мероприятия", select("etype", eventOptions("Выберите тип"), (edit && e.type) || S.event))}${field("Дата", input("edate", edit ? e.date : S.date, "date", futureOnly()))}${field("Гости", groupedInput("eg", edit ? e.guests : 150))}${field("Бюджет, ₸", groupedInput("eb", edit ? e.budget : 5000000))}${btn("Сохранить", `saveEvent(${edit})`, "", "check")}`,
+    `${requiredField("Название", input("ename", edit ? e.name : ""))}${field("Тип мероприятия", select("etype", eventOptions("Выберите тип"), (edit && e.type) || S.event))}${field("Дата", input("edate", edit ? e.date : S.date, "date", futureOnly()))}${field("Гости", groupedInput("eg", edit ? e.guests : 150))}${field("Бюджет, ₸", groupedInput("eb", edit ? e.budget : 5000000))}${btn("Сохранить", `saveEvent(${edit})`, "", "check")}`,
   );
 }
 function saveEvent(edit) {
-  if (!get("ename").trim()) return toast("Введите название", "error");
+  if (!formValid(() => [[!get("ename").trim(), "ename", "Введите название"]])) return;
   if (isQuietEvent(get("etype"))) {
     const type = get("etype"), date = get("edate"), guests = Math.max(1, +get("eg") || 1);
     closeModal();
@@ -720,10 +753,11 @@ function pastePhone(event, el) {
   event.preventDefault();
   let d = (event.clipboardData?.getData("text") || "").replace(/[^0-9]/g, "");
   if (d.length === 11 && /^[78]/.test(d)) d = d.slice(1);
-  if (d.length >= 10) { el.value = formatPhone(d); el.setSelectionRange(el.value.length,el.value.length); return; }
+  if (d.length >= 10) { el.value = formatPhone(d); el.setSelectionRange(el.value.length,el.value.length); return refreshInvalid(); }
   const start = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? start;
   el.setRangeText(d,start,end,"end");
   maskPhone(el,{inputType:"insertFromPaste"});
+  refreshInvalid();
 }
 function cleanDigits(el, max) {
   const value = el.value.replace(/[^0-9]/g, "").slice(0,max);
@@ -745,19 +779,16 @@ function pasteDigits(event, el, max, phone = false) {
 }
 let authPhone = "";
 function authCode() {
-  const digits = (get("phone") || "").replace(/[^0-9]/g, "");
-  if (!/^\d{10}$/.test(digits)) {
-    document.getElementById("phone").focus();
-    return toast("Введите 10 цифр после +7", "error");
-  }
-  if (!document.getElementById("consent").checked) {
-    document.getElementById("consent").focus();
-    return toast("Подтвердите согласие", "error");
-  }
+  const phoneDigits = () => (get("phone") || "").replace(/[^0-9]/g, "");
+  if (!formValid(() => [
+    [!/^\d{10}$/.test(phoneDigits()), "phone", "Введите 10 цифр после +7"],
+    [!document.getElementById("consent").checked, "consent", "Подтвердите согласие"],
+  ])) return;
+  const digits = phoneDigits();
   authPhone = "+7" + digits;
   openModal(
     "Подтверждение номера",
-    `<p class="auth-description">Введите 6 цифр из SMS для номера <strong>+7 ${esc(formatPhone(authPhone.slice(2)))}</strong>.</p><div class="auth-demo-note">${I("help")} <span>Тестовый код: <strong>123456</strong></span></div><form onsubmit="event.preventDefault();authVerify()" novalidate><label class="field otp-label" for="otp">Код из SMS</label><div class="otp-control"><div class="otp-cells" aria-hidden="true">${Array.from({length:6},()=>'<span class="otp-cell"></span>').join("")}</div><input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Шестизначный код из SMS" oninput="cleanDigits(this,6)" onpaste="pasteDigits(event,this,6)" onkeyup="syncOtp()" onselect="syncOtp()" onfocus="syncOtp()" onblur="syncOtp()" onclick="syncOtp()"></div><div class="auth-actions"><button id="otp-submit" type="submit" class="btn" disabled>Подтвердить ${I("check")}</button></div></form>`,
+    `<p class="auth-description">Введите 6 цифр из SMS для номера <strong>+7 ${esc(formatPhone(authPhone.slice(2)))}</strong>.</p><div class="auth-demo-note">${I("help")} <span>Тестовый код: <strong>123456</strong></span></div><form onsubmit="event.preventDefault();authVerify()" novalidate><label class="field otp-label" for="otp">Код из SMS</label><div class="otp-control"><div class="otp-cells" aria-hidden="true">${Array.from({length:6},()=>'<span class="otp-cell"></span>').join("")}</div><input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Шестизначный код из SMS" oninput="cleanDigits(this,6)" onpaste="pasteDigits(event,this,6)" onkeyup="syncOtp()" onselect="syncOtp()" onfocus="syncOtp()" onblur="syncOtp()" onclick="syncOtp()"></div><div class="auth-actions"><button id="otp-submit" type="submit" class="btn">Подтвердить ${I("check")}</button></div></form>`,
     "auth-modal",
   );
   document.getElementById("otp").focus();
@@ -766,7 +797,7 @@ function authCode() {
 function syncOtp() {
   const el = document.getElementById("otp");
   if (!el) return;
-  document.getElementById("otp-submit").disabled = !/^\d{6}$/.test(el.value);
+  refreshInvalid();
   const active = Math.min(el.selectionStart ?? el.value.length,5);
   document.querySelectorAll(".otp-cell").forEach((cell,i) => {
     cell.textContent = el.value[i] || "";
@@ -775,11 +806,11 @@ function syncOtp() {
   });
 }
 function authVerify() {
-  if (!/^\d{6}$/.test(get("otp") || "")) return;
-  if (get("otp") !== "123456") {
-    document.getElementById("otp").focus();
-    return toast("Неверный тестовый код", "error");
-  }
+  const code = get("otp");
+  if (!formValid(() => [
+    [!/^\d{6}$/.test(get("otp")), "otp", "Введите 6 цифр из SMS"],
+    [code !== "123456" && get("otp") === code, "otp", "Неверный тестовый код"],
+  ])) return;
   S.user = { phone: authPhone, name: "Демо-клиент" };
   save();
   let a = pendingAction;
@@ -801,40 +832,31 @@ function startLead(ids) {
   const calm = quiet(), menus = calm ? Object.keys(V(ids[0]).menus) : [];
   openModal(
     ids.length > 1 ? (calm ? "Заявка в несколько залов" : "Пакетная заявка") : "Оставить заявку",
-    `<p>Получатели: <strong>${ids.map((id) => V(id).name).join(", ")}</strong></p><br>${requiredField("ФИО", input("lfio", (S.user && S.leads.find((l) => l.name)?.name) || "", "text", 'maxlength="100" autocomplete="name" aria-required="true" placeholder="Как к вам обращаться?"'))}${requiredField("Тип мероприятия", select("le", calm ? quietEvents : eventOptions("Выберите тип"), S.event, 'onchange="pickLeadEvent(this.value)"'))}${field("Дата (можно не указывать)", input("ld", S.date, "date", futureOnly()))}${requiredField("Гости", groupedInput("lg", S.guests || "", 'placeholder="Сколько?" aria-required="true" aria-describedby="lead-capacity" oninput="checkLeadCapacity()"'))}<div id="lead-capacity" class="lead-capacity" role="alert" hidden></div>${calm ? field("Меню", select("lm", quietMenus.filter(([k]) => k === "any" || menus.includes(k)), S.quietMenu)) : field("Бюджет, ₸ (необязательно)", groupedInput("lb"))}${field("Комментарий", `<textarea id="ln" placeholder="${calm ? "Время, пожелания по меню и рассадке" : "Расскажите о мероприятии"}"></textarea>`)}<label class="check"><input id="share" type="checkbox"> Согласен передать контакт указанным партнёрам</label>${calm ? '<p class="quiet-consent">Контакт нужен только для этой заявки. Акций и рассылок не будет.</p>' : ""}${btn("Отправить заявку", "submitLead()", "", "mail")}`,
+    `<p>Получатели: <strong>${ids.map((id) => V(id).name).join(", ")}</strong></p><br>${requiredField("ФИО", input("lfio", (S.user && S.leads.find((l) => l.name)?.name) || "", "text", 'maxlength="100" autocomplete="name" placeholder="Как к вам обращаться?"'))}${requiredField("Тип мероприятия", select("le", calm ? quietEvents : eventOptions("Выберите тип"), S.event, 'onchange="pickLeadEvent(this.value)"'))}${field("Дата (можно не указывать)", input("ld", S.date, "date", futureOnly()))}${requiredField("Гости", groupedInput("lg", S.guests || "", 'placeholder="Сколько?" aria-describedby="lead-capacity" oninput="checkLeadCapacity()"'))}<div id="lead-capacity" class="lead-capacity" role="alert" hidden></div>${calm ? field("Меню", select("lm", quietMenus.filter(([k]) => k === "any" || menus.includes(k)), S.quietMenu)) : field("Бюджет, ₸ (необязательно)", groupedInput("lb"))}${field("Комментарий", `<textarea id="ln" placeholder="${calm ? "Время, пожелания по меню и рассадке" : "Расскажите о мероприятии"}"></textarea>`)}<label class="check"><input id="share" type="checkbox"> Согласен передать контакт указанным партнёрам</label>${calm ? '<p class="quiet-consent">Контакт нужен только для этой заявки. Акций и рассылок не будет.</p>' : ""}${btn("Отправить заявку", "submitLead()", "", "mail")}`,
   );
+  formProblems = leadProblems;
   checkLeadCapacity();
 }
 // Halls of the request that cannot seat this many guests: named under the field, and the request is not sent.
+const smallHalls = () => leadTargets.map(V).filter((v) => v.cat === 0 && v.cap != null && +get("lg") > v.cap);
 function checkLeadCapacity() {
-  const guests = +get("lg"), field = document.getElementById("lg"), box = document.getElementById("lead-capacity");
-  const small = leadTargets.map(V).filter((v) => v.cat === 0 && v.cap != null && guests > v.cap);
+  const box = document.getElementById("lead-capacity"), small = smallHalls();
   const html = small.length ? `${I("alert")}<div>${small.map((v) => `<strong>«${esc(v.name)}» вмещает до ${guestsText(v.cap)}.</strong>`).join("")}<span>${leadTargets.length > 1 ? "Уменьшите число гостей или отправьте заявку без этих залов." : "Уменьшите число гостей или выберите другой зал."}</span></div>` : "";
   // Screen readers announce the text again only when the list of halls changes.
   if (box.dataset.halls !== small.map((v) => v.id).join()) { box.innerHTML = html; box.dataset.halls = small.map((v) => v.id).join(); }
   box.hidden = !small.length;
-  field.setAttribute("aria-invalid", String(small.length > 0));
-  return !small.length;
+  if (small.length) markInvalid(problemBox("lg"), true);
 }
+const leadProblems = () => [
+  [!get("lfio").trim(), "lfio", "Укажите ФИО"],
+  [!get("le"), "le", "Выберите тип мероприятия"],
+  [+get("lg") <= 0, "lg", "Укажите количество гостей"],
+  [smallHalls().length > 0, "lg", "Гостей больше, чем вмещает зал"],
+  [!document.getElementById("share").checked, "share", "Подтвердите передачу контакта"],
+];
 function submitLead() {
-  if (!get("lfio").trim()) {
-    document.getElementById("lfio").focus();
-    return toast("Укажите ФИО", "error");
-  }
-  if (!get("le")) {
-    document.querySelector("#le ~ .custom-control__trigger")?.focus();
-    return toast("Выберите тип мероприятия", "error");
-  }
-  if (+get("lg") <= 0) {
-    document.getElementById("lg").focus();
-    return toast("Укажите количество гостей", "error");
-  }
-  if (!checkLeadCapacity()) {
-    document.getElementById("lg").focus();
-    return toast("Гостей больше, чем вмещает зал", "error");
-  }
-  if (!document.getElementById("share").checked)
-    return toast("Подтвердите передачу контакта", "error");
+  checkLeadCapacity();
+  if (!formValid(leadProblems)) return;
   leadDraft = {
     name: get("lfio").trim(),
     event: get("le"),
@@ -893,8 +915,13 @@ function review(id) {
     return toast("Отзыв доступен после отправки заявки");
   openModal(
     "Отзыв",
-    `${field("Тип", select("rt", ["Коммуникация", "Проведённое мероприятие"], "Коммуникация"))}${field("Оценка", select("rr", [5, 4, 3, 2, 1], 5))}${field("Комментарий", '<textarea id="reviewtext"></textarea>')}${btn("На модерацию", "closeModal();toast('Отзыв отправлен на проверку','success')")}`,
+    `${requiredField("Тип", select("rt", [["", "Выберите тип отзыва", "hint"], "Коммуникация", "Проведённое мероприятие"], ""))}${field("Оценка", select("rr", [5, 4, 3, 2, 1], 5))}${field("Комментарий", '<textarea id="reviewtext"></textarea>')}${btn("На модерацию", "submitReview()")}`,
   );
+}
+function submitReview() {
+  if (!formValid(() => [[!get("rt"), "rt", "Выберите тип отзыва"]])) return;
+  closeModal();
+  toast("Отзыв отправлен на проверку", "success");
 }
 let profileAnchor = null;
 function profileTrigger() {
@@ -1242,14 +1269,14 @@ function partnerLead(id, preferredStatus) {
   const options=leadTransitions[l.status] || [];
   const listing=S.listings.find(x=>x.id===l.listing);
   const history=(l.history || []).map((status,i)=>`<li><span class="lead-history-dot"></span><span class="lead-history-copy">${leadStatus(status)}${i===(l.history || []).length-1 && l.reason ? `<small>Причина: ${esc(l.reason)}</small>` : ""}</span></li>`).join("");
-  openModal("Заявка "+esc(id),`<div class="lead-detail"><header class="lead-detail__hero">${leadStatus(l.status)}<h3>${esc(l.event || "Мероприятие")}</h3><p>${esc(listing?.name || V(l.listing).name)}</p></header><section class="lead-detail__section"><h3>Параметры мероприятия</h3><div class="lead-detail__facts">${leadFact("calendar","Дата мероприятия",dateFmt(l.date))}${leadFact("users","Количество гостей",l.guests ? groupDigits(l.guests)+" гостей" : "Не указано")}${leadFact("wallet","Бюджет",l.budget ? fmt(l.budget) : "Не указан")}${leadFact("hall","Предложение",listing?.name || V(l.listing).name)}</div></section><section class="lead-detail__section"><h3>Клиент</h3><div class="lead-detail__contact"><span class="lead-avatar">${leadInitials(l.name)}</span><div><strong>${esc(l.name || "Клиент")}</strong><span>+7 (700) 000-00-00</span><small>Демонстрационный контакт</small></div></div></section><section class="lead-detail__section"><h3>Комментарий клиента</h3><div class="lead-detail__note">${esc(l.note?.trim() || "Комментарий не оставлен.")}</div></section><section class="lead-detail__section"><h3>История заявки</h3><ol class="lead-detail__history"><li><span class="lead-history-dot"></span><span class="lead-history-copy"><strong>Заявка поступила</strong></span></li>${history}</ol></section><section class="lead-detail__section lead-detail__action"><h3>Управление статусом</h3>${options.length ? `${field("Следующий статус",select("nextstatus",options.map(k=>[k,states[k][0]]),options.includes(preferredStatus)?preferredStatus:options[0],'onchange="leadReasonVisibility()"'))}<div id="lead-reason-field" hidden>${field("Причина отказа / потери",select("reason",[["","Выберите причину"],"Дата занята","Бюджет","Нет ответа клиента","Выбран другой партнёр","Другое"],""))}</div><p class="lead-detail__hint">${I("help")} Подтверждение брони в заявке не изменяет календарь автоматически.</p>${btn("Сохранить статус",`updateLead('${esc(id)}')`,"","check")}` : `<p class="lead-detail__hint">${I("checkCircle")} Заявка завершена. Изменение итогового статуса — через администратора.</p>`}</section></div>`);
+  openModal("Заявка "+esc(id),`<div class="lead-detail"><header class="lead-detail__hero">${leadStatus(l.status)}<h3>${esc(l.event || "Мероприятие")}</h3><p>${esc(listing?.name || V(l.listing).name)}</p></header><section class="lead-detail__section"><h3>Параметры мероприятия</h3><div class="lead-detail__facts">${leadFact("calendar","Дата мероприятия",dateFmt(l.date))}${leadFact("users","Количество гостей",l.guests ? groupDigits(l.guests)+" гостей" : "Не указано")}${leadFact("wallet","Бюджет",l.budget ? fmt(l.budget) : "Не указан")}${leadFact("hall","Предложение",listing?.name || V(l.listing).name)}</div></section><section class="lead-detail__section"><h3>Клиент</h3><div class="lead-detail__contact"><span class="lead-avatar">${leadInitials(l.name)}</span><div><strong>${esc(l.name || "Клиент")}</strong><span>+7 (700) 000-00-00</span><small>Демонстрационный контакт</small></div></div></section><section class="lead-detail__section"><h3>Комментарий клиента</h3><div class="lead-detail__note">${esc(l.note?.trim() || "Комментарий не оставлен.")}</div></section><section class="lead-detail__section"><h3>История заявки</h3><ol class="lead-detail__history"><li><span class="lead-history-dot"></span><span class="lead-history-copy"><strong>Заявка поступила</strong></span></li>${history}</ol></section><section class="lead-detail__section lead-detail__action"><h3>Управление статусом</h3>${options.length ? `${field("Следующий статус",select("nextstatus",options.map(k=>[k,states[k][0]]),options.includes(preferredStatus)?preferredStatus:options[0],'onchange="leadReasonVisibility()"'))}<div id="lead-reason-field" hidden>${requiredField("Причина отказа / потери",select("reason",[["","Выберите причину"],"Дата занята","Бюджет","Нет ответа клиента","Выбран другой партнёр","Другое"],""))}</div><p class="lead-detail__hint">${I("help")} Подтверждение брони в заявке не изменяет календарь автоматически.</p>${btn("Сохранить статус",`updateLead('${esc(id)}')`,"","check")}` : `<p class="lead-detail__hint">${I("checkCircle")} Заявка завершена. Изменение итогового статуса — через администратора.</p>`}</section></div>`);
   leadReasonVisibility();
 }
 function updateLead(id) {
   const l=S.partnerLeads.find(x=>x.id===id), n=get("nextstatus");
   if (!l || !(leadTransitions[l.status] || []).includes(n)) return toast("Недоступный переход статуса","error");
   const needsReason=["LOST","REJECTED"].includes(n);
-  if (needsReason && !get("reason")) return toast("Укажите причину","error");
+  if (!formValid(() => [[["LOST","REJECTED"].includes(get("nextstatus")) && !get("reason"), "reason", "Укажите причину"]])) return;
   l.status=n;
   l.history=[...(l.history || []),n];
   l.reason=needsReason ? get("reason") : "";
@@ -1305,9 +1332,10 @@ function editSlot(r, d) {
 function saveSlot() {
   let [r, d] = selectedSlot,
     n = get("slotstatus");
-  if (get("start") >= get("end"))
-    return toast("Конец должен быть позже начала", "error");
-  if (n === "HOLD" && !get("expiry")) return toast("Укажите срок удержания", "error");
+  if (!formValid(() => [
+    [get("start") >= get("end"), "end", "Конец должен быть позже начала"],
+    [get("slotstatus") === "HOLD" && !get("expiry"), "expiry", "Укажите срок удержания"],
+  ])) return;
   S.slots[slotKey(r, d)] = n;
   audit(hallRows()[r].name + " " + calDate(d) + " → " + n);
   closeModal();
@@ -1368,9 +1396,9 @@ function editHall(i){
 }
 function saveHall(i){
  const name=get('hall-name').trim(),type=get('hall-type'),rawCap=['hall','area'].includes(type)?get('hall-capacity'):'',rawBuffer=get('hall-buffer'),capacity=rawCap===''?0:Number(rawCap),buffer=Number(rawBuffer);
- if(!name)return toast('Введите название ресурса','error');
- if(!hallTypes[type]||!Number.isInteger(capacity)||capacity<0||capacity>100000||rawBuffer===''||!Number.isInteger(buffer)||buffer<0||buffer>1440)return toast('Проверьте вместимость и буфер','error');
- const rows=structuredClone(hallRows());if(rows.some((h,j)=>j!==i&&h.name.toLocaleLowerCase('ru-RU')===name.toLocaleLowerCase('ru-RU')))return toast('Ресурс с таким названием уже существует','error');
+ const rows=structuredClone(hallRows()),sameName=()=>rows.some((h,j)=>j!==i&&h.name.toLocaleLowerCase('ru-RU')===get('hall-name').trim().toLocaleLowerCase('ru-RU')),badBuffer=()=>{const n=Number(get('hall-buffer'));return get('hall-buffer')===''||!Number.isInteger(n)||n<0||n>1440;};
+ if(!formValid(()=>[[!get('hall-name').trim(),'hall-name','Введите название ресурса'],[sameName(),'hall-name','Ресурс с таким названием уже существует'],[['hall','area'].includes(get('hall-type'))&&Number(get('hall-capacity'))>100000,'hall-capacity','Укажите вместимость до 100 000 гостей'],[badBuffer(),'hall-buffer','Укажите буфер от 0 до 1440 минут']]))return;
+ if(!hallTypes[type])return;
  const data={name,type,capacity,buffer,description:get('hall-description').trim()};if(i<0)rows.push(data);else rows[i]=data;
  const prev=S.halls,prevAudit=S.audit;S.halls=rows;S.audit=[{time:new Date().toLocaleString('ru-RU'),text:(i<0?'Создан ресурс: ':'Изменён ресурс: ')+name},...S.audit];
  try{localStorage.setItem('toygo-demo-v3',JSON.stringify(S));}catch{if(prev===undefined)delete S.halls;else S.halls=prev;S.audit=prevAudit;return toast('Не удалось сохранить ресурс в браузере','error');}
@@ -1403,6 +1431,7 @@ function renderListingPhotos() {
   const target=document.getElementById('listing-photo-grid'); if(!target||!listingEditor)return;
   const photos=listingEditor.draft.photos;
   target.innerHTML=photos.map((p,i)=>`<div class="listing-photo-edit">${listingPhoto(p)}${i===0?'<span class="listing-cover-label">Обложка</span>':`<button class="listing-cover-action" type="button" onclick="listingSetCover(${i})" title="Сделать обложкой">На обложку</button>`}<button type="button" class="listing-photo-remove" onclick="listingRemovePhoto(${i})" aria-label="Удалить фото ${i+1}">${I('x')}</button></div>`).join('')+(photos.length<6?`<button class="listing-add-photo" type="button" onclick="document.getElementById('listing-photo-input').click()" ${listingUploadBusy?'disabled':''}>${I('plus')}<span>Добавить фото</span></button>`:'');
+  refreshInvalid();
 }
 function listingSetCover(i) { const p=listingEditor.draft.photos; p.unshift(p.splice(i,1)[0]);renderListingPhotos(); }
 function listingRemovePhoto(i) { listingEditor.draft.photos.splice(i,1);renderListingPhotos(); }
@@ -1416,11 +1445,16 @@ async function uploadListingPhotos(el) {
   try {for(const f of files.slice(0,room)){try{const data=await compressListingPhoto(f);if(listingEditor!==e||!document.getElementById('listing-photo-grid'))break;e.draft.photos.push(data);}catch{errors++;}}}finally{listingUploadBusy=false;if(listingEditor===e){renderListingPhotos();if(progress?.isConnected)progress.textContent='';}if(errors)toast('Не удалось добавить некоторые фотографии. Проверьте формат и размер.','error');else if(files.length>room)toast('Можно добавить не более 6 фотографий','info');}
 }
 function listingSafeUrl(url) {try{const u=new URL(url);return ['http:','https:'].includes(u.protocol)?u.href:'';}catch{return '';}}
-function listingValid(d,submit=false) {
-  if(!d.name){toast('Введите название карточки','error');return false;}
-  if([d.map,...Object.values(d.socials)].some(v=>v&&!listingSafeUrl(v))){toast('Укажите корректные ссылки, начинающиеся с https:// или http://','error');return false;}
-  if(submit&&(!d.description||!d.city||!d.photos.length)){toast('Для отправки добавьте фото, описание и город','error');return false;}
-  return true;
+function listingProblems(submit=false) {
+  const d=readListingEditor(),badUrl='Укажите корректную ссылку, начинающуюся с https:// или http://';
+  return [
+    [submit&&!d.photos.length,'listing-photo-grid','Для отправки добавьте фото'],
+    [!d.name,'lname','Введите название карточки'],
+    [submit&&!d.description,'ldesc','Для отправки добавьте описание'],
+    [submit&&!d.city,'lcity','Для отправки укажите город'],
+    [d.map&&!listingSafeUrl(d.map),'lmap',badUrl],
+    ...listingSocials.map(([k])=>[d.socials[k]&&!listingSafeUrl(d.socials[k]),'lsocial-'+k,badUrl]),
+  ];
 }
 function previewListingEditor() {if(listingUploadBusy)return toast('Дождитесь обработки фотографий','info');readListingEditor();listingEditor.savedPreview=false;listingEditor.previewIndex=0;renderListingPreview();}
 function previewSavedListing(id) {const l=S.listings.find(x=>x.id===id);if(!l)return;listingEditor={id,draft:listingData(l),savedPreview:true,previewIndex:0};renderListingPreview();}
@@ -1434,7 +1468,10 @@ function renderListingPreview() {
 }
 function saveListing(id,status) {
   if(listingUploadBusy)return toast('Дождитесь обработки фотографий','info');
-  const e=listingEditor;if(!e)return;const d=readListingEditor();if(!listingValid(d,status==='SUBMITTED'))return;
+  const e=listingEditor;if(!e)return;const d=readListingEditor(),problems=()=>listingProblems(status==='SUBMITTED');
+  // Sent from the preview, where there are no fields: go back to the form to show what is missing.
+  if(!document.getElementById('lname')&&problems().some(([bad])=>bad))renderListingEditor();
+  if(!formValid(problems))return;
   const old=JSON.stringify(S), listingId=e.id||Date.now(), previous=S.listings.find(x=>x.id===listingId);
   const data={...structuredClone(d),id:listingId,status};
   if(previous)Object.assign(previous,data);else S.listings.push(data);
@@ -1472,11 +1509,9 @@ function editPackage14(id){
 }
 function savePackage14(id){
  const name=get('p14-name').trim(),raw=get('p14-price'),price=Number(raw),rawMin=get('p14-min'),min=rawMin===''?'':Number(rawMin),resource=get('p14-resource'),unit=get('p14-unit'),status=get('p14-status');
- if(!name)return toast('Введите название пакета','error');
- if(raw===''||!Number.isInteger(price)||price<0||price>1e9)return toast('Укажите корректную цену','error');
- if(min!==''&&(!Number.isInteger(min)||min<1||min>100000))return toast('Укажите корректное количество гостей','error');
+ const rows=structuredClone(packages14()),sameName=()=>rows.some(p=>p.id!==id&&p.name.toLocaleLowerCase('ru-RU')===get('p14-name').trim().toLocaleLowerCase('ru-RU')&&String(p.resource)===get('p14-resource'));
+ if(!formValid(()=>[[!get('p14-name').trim(),'p14-name','Введите название пакета'],[sameName(),'p14-name','Пакет с таким названием уже существует для ресурса'],[get('p14-price')===''||Number(get('p14-price'))>1e9,'p14-price','Укажите корректную цену'],[get('p14-min')!==''&&(Number(get('p14-min'))<1||Number(get('p14-min'))>100000),'p14-min','Укажите корректное количество гостей']]))return;
  if(!Object.hasOwn(packageUnits14,unit)||!['ACTIVE','ARCHIVED'].includes(status)||(resource!==''&&!hallRows()[Number(resource)]))return toast('Проверьте параметры пакета','error');
- const rows=structuredClone(packages14());if(rows.some(p=>p.id!==id&&p.name.toLocaleLowerCase('ru-RU')===name.toLocaleLowerCase('ru-RU')&&String(p.resource)===resource))return toast('Пакет с таким названием уже существует для ресурса','error');
  const data={id:id||Date.now(),name,price,min,resource:resource===''?'':Number(resource),unit,status,includes:get('p14-includes').trim(),extras:get('p14-extras').trim()};
  const index=rows.findIndex(p=>p.id===id);if(index<0)rows.push(data);else rows[index]=data;
  packageFilter14='ALL';savePartnerData14('packages',rows,id?'Пакет обновлён':'Пакет создан');
@@ -1491,7 +1526,7 @@ function reviewPage14(){
  return title('Отзывы','Следите за оценками и отвечайте клиентам')+`<section class="p14-review-summary"><div class="p14-rating-main"><div class="p14-rating-label">Средняя оценка</div><div class="p14-rating-number">${all.length?avg.toFixed(1).replace('.',','):'—'}<small> / 5</small></div>${stars14(Math.round(avg))}<p>Всего отзывов: ${all.length}</p></div><div class="p14-rating-bars">${[5,4,3,2,1].map(n=>{const count=all.filter(r=>r.rating===n).length;return `<button type="button" class="p14-rating-bar ${reviewRating14===String(n)?'selected':''}" onclick="setReviewRating14(reviewRating14==='${n}'?'ALL':'${n}')" aria-label="Фильтр: ${n} из 5, отзывов ${count}" aria-pressed="${reviewRating14===String(n)}"><span>${n} <span class="p14-star-small">★</span></span><span class="p14-bar-track"><span style="width:${all.length?count/all.length*100:0}%"></span></span><span>${count}</span></button>`}).join('')}</div><div class="p14-response-summary"><span class="p14-rating-label">Ответы на отзывы</span><strong>${answered}<small> из ${all.length}</small></strong><div class="p14-response-track"><span style="width:${all.length?answered/all.length*100:0}%"></span></div><button type="button" class="p14-response-link" onclick="setReviewFilter14('WAITING')">${waiting?`Без ответа: ${waiting}`:'Все отзывы обработаны'} ${overviewArrow()}</button></div></section><div class="p14-review-toolbar">${tabs14([['ALL','Все отзывы',all.length],['WAITING','Без ответа',waiting],['ANSWERED','С ответом',answered]],reviewFilter14,'setReviewFilter14')}<div class="p14-review-filters">${select('p14-rating-filter',[['ALL','Все оценки'],...[5,4,3,2,1].map(n=>[n,n+' из 5'])],reviewRating14,'aria-label="Оценка" onchange="setReviewRating14(this.value)"')}${select('p14-type-filter',[['ALL','Все типы'],...[...new Set(all.map(r=>r.type))]],reviewType14,'aria-label="Тип отзыва" onchange="setReviewType14(this.value)"')}<button type="button" class="p16-reset-icon ${reviewFilter14!=='ALL'||reviewRating14!=='ALL'||reviewType14!=='ALL'?'has-filter':''}" onclick="resetReviewFilters14()" aria-label="Сбросить фильтры" title="Сбросить фильтры">${I('reset')}</button></div></div><div class="p14-review-list">${visible.length?visible.map(r=>`<button type="button" class="p14-review" onclick="editReview14(${Number(r.id)})"><div class="p14-review-head"><span class="p14-avatar">${leadInitials(r.author)}</span><span class="p14-review-author"><strong>${esc(r.author)}</strong><small>${esc(r.type)}</small></span><span class="p14-review-score">${stars14(r.rating)}<strong>${r.rating} / 5</strong></span>${overviewArrow()}</div><div class="p14-review-text">${r.comment?esc(r.comment):'<span class="p14-muted">Оценка без комментария</span>'}</div>${r.reply?`<div class="p14-reply"><strong>${I('mail')} Ответ организации</strong><p>${esc(r.reply)}</p></div>`:''}<div class="p14-review-bottom"><span class="p14-state ${r.reply?'green':'amber'}">${r.reply?'Ответ опубликован в демо':'Без ответа'}</span><span class="p14-review-action">${r.reply?'Изменить ответ':'Ответить'} ${overviewArrow()}</span></div></button>`).join(''):emptyReviews(all.length > 0)}</div>`;
 }
 function editReview14(id){const r=reviews14().find(x=>x.id===id);if(!r)return;openObjectSidebar('Отзыв клиента',`<div class="p14-editor"><div class="p14-review-detail"><div class="p14-review-head"><span class="p14-avatar">${leadInitials(r.author)}</span><span class="p14-review-author"><strong>${esc(r.author)}</strong><small>${esc(r.type)}</small></span></div><div class="p14-review-score">${stars14(r.rating)} <strong>${r.rating} / 5</strong></div><p>${r.comment?esc(r.comment):'Оценка без комментария'}</p></div><section><h3>Ответ организации</h3>${field('Ваш ответ *',`<textarea id="p14-reply" rows="6" maxlength="2000" placeholder="Поблагодарите клиента за обратную связь" oninput="document.getElementById('p14-reply-count').textContent=this.value.length+' / 2000'">${esc(r.reply)}</textarea>`)}<div id="p14-reply-count" class="p14-counter">${r.reply.length} / 2000</div><p class="p14-help">В демо ответ сохраняется локально. Реальная отправка клиенту не выполняется.</p></section></div>${btn(r.reply?'Сохранить ответ':'Ответить',`saveReview14(${id})`,'','check')}`);}
-function saveReview14(id){const reply=get('p14-reply').trim();if(!reply||reply.length>2000)return toast('Введите ответ до 2000 символов','error');const rows=structuredClone(reviews14()),r=rows.find(x=>x.id===id);if(!r)return; r.reply=reply;reviewFilter14='ALL';savePartnerData14('partnerReviews',rows,'Ответ на отзыв сохранён');}
+function saveReview14(id){if(!formValid(()=>[[!get('p14-reply').trim()||get('p14-reply').trim().length>2000,'p14-reply','Введите ответ до 2000 символов']]))return;const reply=get('p14-reply').trim();const rows=structuredClone(reviews14()),r=rows.find(x=>x.id===id);if(!r)return; r.reply=reply;reviewFilter14='ALL';savePartnerData14('partnerReviews',rows,'Ответ на отзыв сохранён');}
 
 function simpleEdit(t, fields) {
   openModal(
@@ -1794,8 +1829,7 @@ function moderate(id) {
 function modSave(id) {
   let x = S.moderation.find((x) => x.id === id),
     n = get("modres");
-  if (n !== "PUBLISHED" && !get("modnote").trim())
-    return toast("Укажите причину", "error");
+  if (!formValid(() => [[get("modres") !== "PUBLISHED" && !get("modnote").trim(), "modnote", "Укажите причину"]])) return;
   x.status = n;
   x.note = get('modnote').trim();
   let l = S.listings.find((l) => x.listingId ? l.id === x.listingId : l.name === x.name);
@@ -1943,17 +1977,17 @@ function teamResource15(v){return v==='ALL'||v==null?'Все ресурсы':hal
 function editTeam15(id){const m=team15().find(x=>x.id===id),owner=m?.role==='Owner';if(owner)return openObjectSidebar('Владелец организации',`<div class="p15-editor"><div class="p15-person"><span class="p15-avatar owner">${leadInitials(m.name)}</span><div><h3>${esc(m.name)}</h3><p>Владелец · Все ресурсы</p></div></div><div class="p15-info">${I('shield')} Владелец защищён от изменения роли и отключения в этом прототипе.</div></div>`);openObjectSidebar(m?'Сотрудник':'Пригласить сотрудника',`<div class="p15-editor">${field('Имя сотрудника *',input('p15-team-name',m?.name||'','text','maxlength="100"'))}${field('Рабочий телефон *',input('p15-team-phone',m?.phone||'','tel','placeholder="+7 700 000 00 00" maxlength="20"'))}${field('Роль',select('p15-team-role',[['Manager','Менеджер'],['Operator','Оператор']],m?.role||'Operator'))}${field('Доступ к ресурсу',select('p15-team-resource',[['ALL','Все ресурсы'],...hallRows().map((r,i)=>[String(i),r.name])],m?.resource||'ALL'))}${m?field('Статус',select('p15-team-status',Object.entries(teamStatus15),m.status)):''}<div class="p15-info">${I('help')} ${m?'Изменения прав действуют только в демонстрационных данных.':'Приглашение будет сохранено в демо. SMS не отправляется.'}</div></div>${btn(m?'Сохранить':'Создать приглашение',`saveTeam15(${id})`,'','check')}`);}
 function validPhone15(s){return /^(?:7|8)?\d{10}$/.test(s.replace(/\D/g,''));}
 function normalizedPhone15(s){return '+7 '+formatPhone(s.replace(/\D/g,'').slice(-10));}
-function saveTeam15(id){const name=get('p15-team-name').trim(),phone=get('p15-team-phone').trim(),role=get('p15-team-role'),resource=get('p15-team-resource'),rows=structuredClone(team15()),old=rows.find(x=>x.id===id);if(old?.role==='Owner')return;if(!name||(!phone&&!old)||phone&&!validPhone15(phone))return toast('Укажите имя и корректный телефон','error');const normalized=phone?normalizedPhone15(phone):'';if(normalized&&rows.some(m=>m.id!==id&&m.phone===normalized))return toast('Сотрудник с этим номером уже существует','error');const data={id:id||Date.now(),name,phone:normalized,role,resource,status:id?get('p15-team-status'):'INVITED'};if(old)Object.assign(old,data);else rows.push(data);teamFilter15='ALL';savePartnerData14('partnerTeam',rows,id?'Данные сотрудника обновлены':'Приглашение сохранено в демо');}
+function saveTeam15(id){const name=get('p15-team-name').trim(),phone=get('p15-team-phone').trim(),role=get('p15-team-role'),resource=get('p15-team-resource'),rows=structuredClone(team15()),old=rows.find(x=>x.id===id);if(old?.role==='Owner')return;const phoneNow=()=>get('p15-team-phone').trim();if(!formValid(()=>[[!get('p15-team-name').trim(),'p15-team-name','Укажите имя сотрудника'],[phoneNow()?!validPhone15(phoneNow()):!old,'p15-team-phone','Укажите корректный телефон'],[phoneNow()&&rows.some(m=>m.id!==id&&m.phone===normalizedPhone15(phoneNow())),'p15-team-phone','Сотрудник с этим номером уже существует']]))return;const normalized=phone?normalizedPhone15(phone):'';const data={id:id||Date.now(),name,phone:normalized,role,resource,status:id?get('p15-team-status'):'INVITED'};if(old)Object.assign(old,data);else rows.push(data);teamFilter15='ALL';savePartnerData14('partnerTeam',rows,id?'Данные сотрудника обновлены':'Приглашение сохранено в демо');}
 function planPage15(){const active=currentPlan15();return title('Тариф','Текущий доступ и возможности платформы')+`<section class="p15-plan-current"><div><span class="p15-plan-kicker">${I('wallet')} Текущий тариф</span><h2>${active.id}</h2><p>${active.desc}</p></div><div><strong>${fmt(active.price)}<small>${active.price?' / мес.':''}</small></strong><span class="p14-state green">Активен в демо</span></div></section><div class="p15-section-head p15-plan-head"><div><h2>Доступные тарифы</h2><p>Сравните условия и выберите вариант для демонстрации.</p></div></div><div class="p15-plans">${plans15.map(p=>`<article class="p15-panel p15-plan ${p.id===active.id?'selected':''}"><div class="row between"><h2>${p.id}</h2>${p.id===active.id?'<span class="p14-state green">Текущий</span>':''}</div><p>${p.desc}</p><div class="p15-plan-price">${fmt(p.price)}<small>${p.price?' / мес.':''}</small></div><div class="p15-plan-features">${p.features.map(f=>`<div>${I('check')}<span>${f}</span></div>`).join('')}</div>${btn(p.id===active.id?'Подробнее':'Выбрать тариф',`editPlan15('${p.id}')`,p.id===active.id?'sec':'','arrow')}</article>`).join('')}</div><section class="p15-panel p15-plan-limits"><div class="p15-section-head"><div><h2>Использование платформы</h2><p>Текущие объекты вашей организации</p></div></div>${[['Карточки',S.listings.length,'listings'],['Ресурсы',hallRows().length,'resources'],['Сотрудники',team15().filter(m=>m.status==='ACTIVE').length,'team']].map(([t,n,p])=>`<button class="p15-setting-row" onclick="go('${p}')"><span>${t}</span><strong>${n}</strong>${overviewArrow()}</button>`).join('')}<p class="p15-help">Квоты и коммерческие условия ещё не утверждены. Реальный биллинг и списания отключены.</p></section>`;}
 function editPlan15(id){const p=plans15.find(x=>x.id===id);if(!p)return;const active=currentPlan15(),same=p.id===active.id;const details={Start:[['hall','Профиль организации','Основная информация о компании и её представление на платформе.'],['user','Базовый доступ','Базовый уровень работы с кабинетом. Точный перечень доступных операций и лимиты ещё не утверждены.']],Basic:[['hall','Базовый профиль','Представление организации на платформе.'],['mail','Все адресные лиды','Просмотр адресных обращений клиентов к вашей организации и работа с их статусами, контактами и параметрами мероприятия.']],PRO:[['mail','Все адресные лиды','Работа с адресными обращениями, контактами и статусами заявок.'],['chart','Расширенная аналитика','Распределение заявок по статусам и мероприятиям, накопительные графики количества и бюджета, показатели доступности ресурсов.']]}[p.id];const features=[['Профиль / базовый доступ',p.id==='Start'||p.id==='Basic'],['Все адресные лиды',p.id!=='Start'],['Расширенная аналитика',p.id==='PRO']];openObjectSidebar('Тариф '+p.id,`<div class="p15-editor p16-plan-detail"><div class="p16-plan-hero"><span class="p16-plan-badge">${same?'Текущий тариф':'Выбранный тариф'}</span><h3>${p.id}</h3><div class="p15-plan-price">${fmt(p.price)}<small>${p.price?' / мес.':' · бесплатно'}</small></div><p>${p.desc}</p></div><h3>Что входит в тариф</h3>${details.map(([i,t,d])=>`<div class="p16-plan-feature"><span>${I(i)}</span><div><strong>${t}</strong><p>${d}</p></div></div>`).join('')}<h3>Сравнение с текущим тарифом</h3><div class="p16-plan-compare"><div><span>Текущий · ${active.id}</span><strong>${fmt(active.price)}</strong></div><div><span>Выбранный · ${p.id}</span><strong>${fmt(p.price)}</strong></div></div><div class="p15-setting-row"><span>Разница в месяц</span><strong>${p.price-active.price>0?'+':''}${fmt(p.price-active.price)}</strong></div><h3>Условия подключения</h3><div class="p15-setting-row"><span>Период оплаты</span><strong>${p.price?'Ежемесячно':'Без оплаты'}</strong></div><div class="p15-setting-row"><span>Лимиты и квоты</span><strong>Не утверждены</strong></div><div class="p15-info">${I('help')} Описание отражает демо-возможности. Смена тарифа не запускает оплату и не ограничивает доступ. Коммерческие условия подлежат уточнению.</div></div>${same?'':btn('Подтвердить выбор',`savePartnerData14('partnerPlan','${p.id}','Демо-тариф изменён')`,'','check')}`);}
 
 function settings15(){const o=org15();return title('Настройки','Профиль организации и параметры работы')+`<div class="p15-settings"><section class="p15-panel"><div class="p15-section-head"><div><h2>Организация</h2><p>Основные сведения и рабочие контакты</p></div><button class="linkbtn" onclick="editOrg15()">${I('edit')} Изменить</button></div><div class="p15-org-head"><span class="p15-org-icon">${I('hall')}</span><div><h3>${esc(o.name)}</h3><p>${esc(o.city)}</p></div></div>${[['Название',o.name],['Рабочий телефон',o.phone],['Электронная почта',o.email||'Не указана'],['Город',o.city]].map(([k,v])=>`<div class="p15-setting-row"><span>${k}</span><strong>${esc(v)}</strong></div>`).join('')}</section><section class="p15-panel"><div class="p15-section-head"><div><h2>Уведомления</h2><p>Предпочтения доставки</p></div>${I('bell')}</div>${[['sms','SMS о новых лидах','Настройка для будущей SMS-интеграции'],['inapp','Уведомления в кабинете','Показывать индикатор новых уведомлений'],['calendar','Напоминания календаря','Уведомления о доступности'],['review','Новые отзывы','Предпочтение для уведомлений об оценках']].map(([k,t,d])=>`<label class="p15-switch-row"><span><strong>${t}</strong><small>${d}</small></span><input type="checkbox" class="p15-switch" ${o[k]?'checked':''} onchange="savePreference15('${k}',this.checked)"></label>`).join('')}<p class="p15-help">Предпочтения сохраняются в браузере. Реальная доставка SMS и push не подключена.</p></section><section class="p15-panel"><div class="p15-section-head"><div><h2>Доступ и данные</h2><p>Управление рабочим пространством</p></div>${I('shield')}</div>${[['users','Команда и права','team'],['wallet','Текущий тариф · '+currentPlan15().id,'plan'],['help','Обратная связь','feedback']].map(([i,t,p])=>`<button class="p15-setting-row" onclick="go('${p}')"><span>${I(i)} ${t}</span>${overviewArrow()}</button>`).join('')}<p class="p15-help">Все изменения относятся к локальной демонстрационной версии TOYGO.</p></section></div>`;}
 function editOrg15(){const o=org15();openObjectSidebar('Профиль организации',`<div class="p15-editor">${field('Название организации *',input('p15-org-name',o.name,'text','maxlength="150"'))}${field('Город *',input('p15-org-city',o.city,'text','maxlength="100"'))}${field('Рабочий телефон *',input('p15-org-phone',o.phone,'tel','maxlength="20"'))}${field('Электронная почта',input('p15-org-email',o.email,'email','maxlength="150"'))}<p class="p15-help">Название организации отобразится в шапке кабинета партнёра. Карточки предложений редактируются отдельно.</p></div>${btn('Сохранить','saveOrg15()','','check')}`);}
-function saveOrg15(){const name=get('p15-org-name').trim(),city=get('p15-org-city').trim(),phone=get('p15-org-phone'),email=get('p15-org-email').trim();if(!name||!city||!validPhone15(phone)||email&&!document.getElementById('p15-org-email').validity.valid)return toast('Проверьте название, город, телефон и почту','error');savePartnerData14('partnerOrg',{...org15(),name,city,phone:normalizedPhone15(phone),email},'Профиль организации сохранён');}
+function saveOrg15(){const name=get('p15-org-name').trim(),city=get('p15-org-city').trim(),phone=get('p15-org-phone'),email=get('p15-org-email').trim();if(!formValid(()=>[[!get('p15-org-name').trim(),'p15-org-name','Укажите название организации'],[!get('p15-org-city').trim(),'p15-org-city','Укажите город'],[!validPhone15(get('p15-org-phone')),'p15-org-phone','Укажите корректный телефон'],[!document.getElementById('p15-org-email').validity.valid,'p15-org-email','Укажите корректную почту']]))return;savePartnerData14('partnerOrg',{...org15(),name,city,phone:normalizedPhone15(phone),email},'Профиль организации сохранён');}
 function savePreference15(k,v){if(!['sms','inapp','calendar','review'].includes(k))return;savePartnerData14('partnerOrg',{...org15(),[k]:v},'Настройка уведомлений сохранена');}
-function feedbackPage15(){const history=feedback15();return title('Обратная связь','Помогите нам сделать TOYGO удобнее')+`<div class="p15-feedback-layout"><section class="p15-panel p15-feedback-form"><div class="p15-section-head"><div><h2>Поделитесь впечатлением</h2><p>Насколько вероятно, что вы порекомендуете TOYGO коллегам?</p></div>${I('star')}</div><div class="p15-nps" role="group" aria-label="Оценка от 0 до 10">${Array.from({length:11},(_,n)=>`<button type="button" class="${n<=6?'low':n<=8?'mid':'high'} ${feedbackScore15===n?'selected':''}" aria-pressed="${feedbackScore15===n}" onclick="pickFeedback15(${n},this)">${n}</button>`).join('')}</div><div class="p15-nps-labels"><span>Не порекомендую</span><span>Обязательно порекомендую</span></div><div class="p15-feedback-fields">${field('Тема обращения',select('p15-feedback-topic',['Общее впечатление','Предложение по улучшению','Проблема в работе','Вопрос по функционалу'],'Общее впечатление'))}${field('Комментарий',`<textarea id="p15-feedback-note" rows="5" maxlength="2000" placeholder="Расскажите, что можно улучшить" oninput="document.getElementById('p15-feedback-count').textContent=this.value.length+' / 2000'"></textarea>`)}<div id="p15-feedback-count" class="p14-counter">0 / 2000</div></div><div class="p15-feedback-actions"><p>Отзыв о платформе не публикуется в каталоге. В демо он сохраняется только на этом устройстве.</p><button class="btn" id="p15-feedback-send" ${feedbackScore15===null?'disabled':''} onclick="sendFeedback15()">${I('mail')} Отправить</button></div></section><aside class="p15-panel p15-feedback-history"><div class="p15-section-head"><div><h2>Мои обращения</h2><p>Локальная история</p></div><span class="p15-count">${history.length}</span></div>${history.length?history.map(f=>`<button class="p15-history-row" onclick="showFeedback15(${Number(f.id)})"><span class="p15-avatar">${f.score}</span><span><strong>${esc(f.topic)}</strong><small>${esc(f.time)}</small><small>Сохранено в демо</small></span>${overviewArrow()}</button>`).join(''):emptyPartner14('mail','Пока нет обращений','После отправки они появятся здесь.')}</aside></div>`;}
-function pickFeedback15(n,el){feedbackScore15=n;document.querySelectorAll('.p15-nps button').forEach(b=>{b.classList.toggle('selected',b===el);b.setAttribute('aria-pressed',String(b===el));});document.getElementById('p15-feedback-send').disabled=false;}
-function sendFeedback15(){if(feedbackScore15===null)return toast('Выберите оценку','error');const topic=get('p15-feedback-topic'),note=get('p15-feedback-note').trim();if(note.length>2000)return toast('Комментарий слишком длинный','error');const row={id:Date.now(),score:feedbackScore15,topic,note,time:new Date().toLocaleString('ru-RU')};feedbackScore15=null;savePartnerData14('partnerFeedback',[row,...feedback15()],'Обратная связь сохранена в демо');}
+function feedbackPage15(){const history=feedback15();return title('Обратная связь','Помогите нам сделать TOYGO удобнее')+`<div class="p15-feedback-layout"><section class="p15-panel p15-feedback-form"><div class="p15-section-head"><div><h2>Поделитесь впечатлением</h2><p>Насколько вероятно, что вы порекомендуете TOYGO коллегам?</p></div>${I('star')}</div><div class="p15-nps" id="p15-nps" role="group" aria-label="Оценка от 0 до 10">${Array.from({length:11},(_,n)=>`<button type="button" class="${n<=6?'low':n<=8?'mid':'high'} ${feedbackScore15===n?'selected':''}" aria-pressed="${feedbackScore15===n}" onclick="pickFeedback15(${n},this)">${n}</button>`).join('')}</div><div class="p15-nps-labels"><span>Не порекомендую</span><span>Обязательно порекомендую</span></div><div class="p15-feedback-fields">${field('Тема обращения',select('p15-feedback-topic',['Общее впечатление','Предложение по улучшению','Проблема в работе','Вопрос по функционалу'],'Общее впечатление'))}${field('Комментарий',`<textarea id="p15-feedback-note" rows="5" maxlength="2000" placeholder="Расскажите, что можно улучшить" oninput="document.getElementById('p15-feedback-count').textContent=this.value.length+' / 2000'"></textarea>`)}<div id="p15-feedback-count" class="p14-counter">0 / 2000</div></div><div class="p15-feedback-actions"><p>Отзыв о платформе не публикуется в каталоге. В демо он сохраняется только на этом устройстве.</p><button class="btn" id="p15-feedback-send" onclick="sendFeedback15()">${I('mail')} Отправить</button></div></section><aside class="p15-panel p15-feedback-history"><div class="p15-section-head"><div><h2>Мои обращения</h2><p>Локальная история</p></div><span class="p15-count">${history.length}</span></div>${history.length?history.map(f=>`<button class="p15-history-row" onclick="showFeedback15(${Number(f.id)})"><span class="p15-avatar">${f.score}</span><span><strong>${esc(f.topic)}</strong><small>${esc(f.time)}</small><small>Сохранено в демо</small></span>${overviewArrow()}</button>`).join(''):emptyPartner14('mail','Пока нет обращений','После отправки они появятся здесь.')}</aside></div>`;}
+function pickFeedback15(n,el){feedbackScore15=n;document.querySelectorAll('.p15-nps button').forEach(b=>{b.classList.toggle('selected',b===el);b.setAttribute('aria-pressed',String(b===el));});refreshInvalid();}
+function sendFeedback15(){if(!formValid(()=>[[feedbackScore15===null,'p15-nps','Выберите оценку']]))return;const topic=get('p15-feedback-topic'),note=get('p15-feedback-note').trim();if(note.length>2000)return toast('Комментарий слишком длинный','error');const row={id:Date.now(),score:feedbackScore15,topic,note,time:new Date().toLocaleString('ru-RU')};feedbackScore15=null;savePartnerData14('partnerFeedback',[row,...feedback15()],'Обратная связь сохранена в демо');}
 function showFeedback15(id){const f=feedback15().find(x=>x.id===id);if(!f)return;openObjectSidebar('Обращение',`<div class="p15-editor"><span class="p14-state neutral">Сохранено в демо</span><h3>${esc(f.topic)}</h3><p>${esc(f.time)}</p><div class="p15-plan-price">${f.score}<small> / 10</small></div><h3>Комментарий</h3><p class="p15-pre">${esc(f.note||'Без комментария')}</p><div class="p15-info">${I('help')} Обращение не отправлено во внешнюю службу поддержки.</div></div>`);}
 
 // Unified administrator workspace. All edits are local prototype data.
@@ -2021,21 +2055,28 @@ case 'reviews':heading='Модерация отзыва';body=`<div class="p14-r
 case 'leads':heading='Заявка '+r.id;body=`<header class="lead-detail__hero">${leadStatus(r.status)}<h3>${esc(r.event||'Мероприятие')}</h3><p>${esc(r.offer)}</p></header>`+a17Facts([['Дата мероприятия',dateFmt(r.date)],['Гости',groupDigits(r.guests||'')||'—'],['Бюджет',r.budget?fmt(r.budget):'—'],['Клиент',r.name],['Подтверждение',r.clientConfirmed?'Да':'Нет данных']])+`<h3>Комментарий</h3><p>${esc(r.comment||'Не указан')}</p><h3>История статусов</h3><ul class="lead-detail__history">${(r.history?.length?r.history:[r.status]).map(s=>`<li><span class="lead-history-dot"></span>${leadStatus(s)}</li>`).join('')}</ul><div class="p15-info">${I('shield')} Контактные данные скрыты. Статус изменяется партнёром.</div>`;break;
 case 'history':case 'audit':heading=k==='audit'?'Запись аудита':'История изменений';body=a17Facts([['Событие',r.name],['Время действия',r.time||'Не зафиксировано'],['Дата мероприятия',r.date?dateFmt(r.date):'—'],['Заявка',r.lead||'—'],['Статус',a17Status[r.status]||'—']]);break;
 case 'categories':body=a17EditField('Название RU *','name',r?.name||'')+a17EditField('Название KZ','kz',r?.kz||'')+a17EditField('Код *','code',r?.code||'')+a17Area('Атрибуты','attrs',r?.attrs);action=saveBtn;break;
-case 'dictionaries':body=a17EditField('Название','name',r.name)+a17Area('Значения (через запятую или с новой строки)','values',r.values);action=saveBtn;break;
-case 'plan':heading='Тариф '+r.id;body=`<div class="p15-plan-current"><div><h2>${esc(r.name)}</h2><p>${esc(r.desc||'')}</p></div><strong>${fmt(r.price)}</strong></div>`+field('Цена в месяц, ₸',groupedInput('a17-price',r.price))+a17EditField('Квота (не указана, если не утверждена)','quota',r.quota)+a17Area('Возможности, по одной на строку','features',r.features)+`<p class="p15-help">Изменения сохраняются как настройки демо-тарифа; оплаты нет.</p>`;action=saveBtn;break;
+case 'dictionaries':body=a17EditField('Название *','name',r.name)+a17Area('Значения (через запятую или с новой строки) *','values',r.values);action=saveBtn;break;
+case 'plan':heading='Тариф '+r.id;body=`<div class="p15-plan-current"><div><h2>${esc(r.name)}</h2><p>${esc(r.desc||'')}</p></div><strong>${fmt(r.price)}</strong></div>`+field('Цена в месяц, ₸ *',groupedInput('a17-price',r.price))+a17EditField('Квота (не указана, если не утверждена)','quota',r.quota)+a17Area('Возможности, по одной на строку *','features',r.features)+`<p class="p15-help">Изменения сохраняются как настройки демо-тарифа; оплаты нет.</p>`;action=saveBtn;break;
 case 'users':body=a17Badge(r.status)+a17Facts([['Пользователь',r.name],['Роль',r.role]])+a17Select('Роль','role',[['Client','Клиент'],['Owner','Владелец'],['Admin','Администратор'],['Operator','Оператор']],r.role)+a17Select('Статус','status',[['ACTIVE','Активен'],['DISABLED','Отключён']],r.status)+a17Area('Причина ограничения','note',r.note)+`<p class="p15-help">Демонстрационная настройка, не реальная авторизация.</p>`;action=saveBtn;break;
 case 'notifications':heading='Доставка уведомления';body=a17Badge(r.status)+a17Facts([['Событие',r.name],['Канал',r.channel],['Детали',r.note],['Попытки',String(r.attempts||1)]])+`<div class="p15-info">${I('help')} Повтор ставится в локальную очередь, внешняя отправка не производится.</div>`;action=r.status==='FAILED'?btn('Повторить',`a17Retry(${i})`,'','reset'):'';break;
 case 'requests':body=a17Facts([['Запрос',r.name],['Тип',r.type],['Статус',a17Status[r.status]||r.status]]);break;
 }openObjectSidebar(esc(heading),`<div class="p15-editor a17-editor">${body}</div>${action}`);}
-function a17Save(k,i){let rows=structuredClone(a17Rows(k)),r=rows[i]||{id:Date.now(),icon:'list'},v=f=>String(get('a17-'+f)||'').trim();switch(k){case 'partners':r.status=v('status');r.note=v('note');if(['REJECT','CHANGES_REQUESTED'].includes(r.status)&&!r.note)return toast('Укажите причину','error');break;case 'reviews':{const data=structuredClone(reviews14()),review=data.find(x=>x.id===r.id);review.moderationStatus=v('status');review.moderationNote=v('note');if(['HIDDEN','REJECT'].includes(review.moderationStatus)&&!review.moderationNote)return toast('Укажите причину','error');return savePartnerData14('partnerReviews',data,'Решение по отзыву сохранено');}case 'categories':Object.assign(r,{name:v('name'),kz:v('kz'),code:v('code'),attrs:v('attrs')});if(!r.name||!r.code||rows.some((x,j)=>j!==i&&x.code===r.code))return toast('Укажите название и уникальный код','error');break;case 'dictionaries':Object.assign(r,{name:v('name'),values:v('values')});if(!r.name||!r.values)return toast('Заполните название и значения','error');break;case 'plan':if(!v('price')||!Number.isInteger(Number(v('price')))||Number(v('price'))<0||!v('features'))return toast('Укажите корректную цену и возможности','error');Object.assign(r,{price:Number(v('price')),quota:v('quota'),features:v('features')});break;case 'users':Object.assign(r,{role:v('role'),status:v('status'),note:v('note')});if(r.status==='DISABLED'&&!r.note)return toast('Укажите причину ограничения','error');break;default:return;}if(i<0)rows.push(r);else rows[i]=r;const keys={partners:'adminPartners',categories:'adminCategories',dictionaries:'adminDictionaries',plan:'adminPlans',users:'adminUsers'};savePartnerData14(keys[k],rows,'Изменения сохранены: '+r.name);}
+function a17Save(k,i){let rows=structuredClone(a17Rows(k)),r=rows[i]||{id:Date.now(),icon:'list'},v=f=>String(get('a17-'+f)||'').trim();
+const needsNote=(statuses,text='Укажите причину')=>()=>[[statuses.includes(v('status'))&&!v('note'),'a17-note',text]];
+const problems={partners:needsNote(['REJECT','CHANGES_REQUESTED']),reviews:needsNote(['HIDDEN','REJECT']),users:needsNote(['DISABLED'],'Укажите причину ограничения'),
+categories:()=>[[!v('name'),'a17-name','Укажите название'],[!v('code'),'a17-code','Укажите код'],[v('code')&&rows.some((x,j)=>j!==i&&x.code===v('code')),'a17-code','Категория с таким кодом уже есть']],
+dictionaries:()=>[[!v('name'),'a17-name','Укажите название'],[!v('values'),'a17-values','Укажите значения']],
+plan:()=>[[!v('price'),'a17-price','Укажите корректную цену'],[!v('features'),'a17-features','Укажите возможности тарифа']]}[k];
+if(problems&&!formValid(problems))return;
+switch(k){case 'partners':r.status=v('status');r.note=v('note');break;case 'reviews':{const data=structuredClone(reviews14()),review=data.find(x=>x.id===r.id);review.moderationStatus=v('status');review.moderationNote=v('note');return savePartnerData14('partnerReviews',data,'Решение по отзыву сохранено');}case 'categories':Object.assign(r,{name:v('name'),kz:v('kz'),code:v('code'),attrs:v('attrs')});break;case 'dictionaries':Object.assign(r,{name:v('name'),values:v('values')});break;case 'plan':Object.assign(r,{price:Number(v('price')),quota:v('quota'),features:v('features')});break;case 'users':Object.assign(r,{role:v('role'),status:v('status'),note:v('note')});break;default:return;}if(i<0)rows.push(r);else rows[i]=r;const keys={partners:'adminPartners',categories:'adminCategories',dictionaries:'adminDictionaries',plan:'adminPlans',users:'adminUsers'};savePartnerData14(keys[k],rows,'Изменения сохранены: '+r.name);}
 function a17Retry(i){const rows=structuredClone(a17Rows('notifications'));rows[i].status='QUEUED';rows[i].attempts=(rows[i].attempts||1)+1;rows[i].note='Повтор запланирован';savePartnerData14('adminDelivery',rows,'Повтор доставки запланирован в демо');}
 function a17Go(k,status='ALL'){a17Filters[k]={q:'',status,...(S.page==='analytics'&&k==='leads'?{from:analyticsPeriod16.from,to:analyticsPeriod16.to}:{})};go(k);}
 function a17ClearPeriod(k){delete a17Filter(k).from;delete a17Filter(k).to;render();}
 function a17Overview(){const mods=a17Rows('moderation').filter(x=>x.status==='SUBMITTED'),reviews=a17Rows('reviews').filter(x=>x.status==='SUBMITTED'),partners=a17Rows('partners'),leads=a17Rows('leads'),failed=a17Rows('notifications').filter(x=>x.status==='FAILED');return title('Обзор','Очереди и операционные показатели')+`<div class="grid g4 overview-metrics">${overviewMetric('Карточки на проверке',mods.length,'shield','amber',"a17Go('moderation','SUBMITTED')",'Очередь модерации')}${overviewMetric('Партнёры',partners.length,'users','violet',"a17Go('partners')",'Организации')}${overviewMetric('Лиды',leads.length,'mail','blue',"a17Go('leads')",'Все заявки')}${overviewMetric('Ошибки доставки',failed.length,'bell','red',"a17Go('notifications','FAILED')",'Проверить доставку')}</div><div class="a17-grid"><section class="p15-panel"><div class="p15-section-head"><h2>Очередь модерации <small>${mods.length}</small></h2><button class="linkbtn" onclick="a17Go('moderation')">Все карточки ${overviewArrow()}</button></div>${mods.length?mods.map(x=>`<button class="overview-task tone-amber" onclick="a17Open('moderation',${S.moderation.indexOf(x)})"><span class="overview-task__icon">${I('hall')}</span><span class="overview-task__copy"><strong>${esc(x.name)}</strong><small>${esc(x.org)}</small></span>${overviewArrow()}</button>`).join(''):emptyPartner14('check','Всё проверено','Новых карточек нет.')}</section><section class="p15-panel"><div class="p15-section-head"><h2>Требуют внимания</h2></div>${reviews.length?overviewTask('Отзывы на проверке','Проверка оценок',reviews.length,'star','amber',"a17Go('reviews','SUBMITTED')"):''}${partners.some(p=>p.status==='SUBMITTED')?overviewTask('Верификация партнёров','Проверка полномочий',partners.filter(p=>p.status==='SUBMITTED').length,'users','blue',"a17Go('partners','SUBMITTED')"):''}${failed.length?overviewTask('Ошибки доставки','Повтор уведомлений',failed.length,'bell','red',"a17Go('notifications','FAILED')"):''}${!reviews.length&&!failed.length&&!partners.some(p=>p.status==='SUBMITTED')?emptyPartner14('check','Нет задач','Все очереди обработаны.'):''}</section></div><section class="p15-panel a17-recent"><div class="p15-section-head"><h2>Последние действия</h2><button class="linkbtn" onclick="go('audit')">Весь аудит ${overviewArrow()}</button></div>${S.audit.length?a17RowsTable('audit',a17Rows('audit').slice(0,5)):emptyPartner14('file','Пока нет действий','Изменения появятся здесь после сохранения.')}</section>`;}
 function a17Analytics(){const {from,to}=analyticsPeriod16,all=a17Rows('leads'),rows=all.filter(l=>(!from||l.date>=from)&&(!to||l.date<=to)),n=rows.length,won=rows.filter(l=>l.status==='WON').length,mods=S.moderation.filter(x=>x.status==='SUBMITTED').length;const events=Object.entries(rows.reduce((a,l)=>(a[l.event||'Другое']=(a[l.event||'Другое']||0)+1,a),{}));return title('Аналитика','Показатели заявок по датам мероприятий',analyticsPeriodButton16())+`<div class="grid g4 overview-metrics">${overviewMetric('Заявки за период',n,'mail','blue',"a17Go('leads')",'Все заявки')}${overviewMetric('Подтверждены',won,'check','green',"a17Go('leads','WON')",'Подтверждённые заявки')}${overviewMetric('На модерации',mods,'shield','amber',"a17Go('moderation','SUBMITTED')",'Текущая очередь')}${overviewMetric('Партнёры',a17Rows('partners').length,'users','violet',"a17Go('partners')",'Все организации')}</div>${analyticsCharts16(rows)}<div class="a17-grid"><section class="p15-panel"><div class="p15-section-head"><h2>Статусы заявок</h2></div>${leadStatusKeys.map(s=>{const c=rows.filter(x=>x.status===s).length;return `<button class="p15-chart-row" onclick="a17Go('leads','${s}')">${leadStatus(s)}<span class="p15-track"><span class="p15-fill ${a17Tone[s]||'violet'}" style="width:${n?100*c/n:0}%"></span></span><strong>${c}</strong>${overviewArrow()}</button>`}).join('')}</section><section class="p15-panel"><div class="p15-section-head"><h2>Типы мероприятий</h2></div>${events.length?events.map(([e,c])=>`<div class="p15-event-row"><div class="row between"><strong>${esc(e)}</strong><span>${c}</span></div><div class="p15-track"><span class="p15-fill violet" style="width:${c/n*100}%"></span></div></div>`).join(''):emptyPartner14('chart','Нет данных','Выберите другой период.')}</section></div>`;}
 function a17Settings(){const o=S.adminSettings||{hor:18,batch:5,comp:4,public:true,billing:false};return title('Настройки','Параметры работы и доступность функций')+`<div class="p15-settings"><section class="p15-panel"><div class="p15-section-head"><h2>Ограничения</h2><button class="linkbtn" onclick="a17EditSettings()">${I('edit')} Изменить</button></div>${[['Горизонт календаря',o.hor+' мес.'],['Лимит пакетной отправки',o.batch],['Лимит сравнения',o.comp]].map(([k,v])=>`<div class="p15-setting-row"><span>${k}</span><strong>${v}</strong></div>`).join('')}</section><section class="p15-panel"><div class="p15-section-head"><h2>Функции</h2></div>${[['public','Публичный MVP'],['billing','Коммерческий биллинг']].map(([k,v])=>`<div class="p15-setting-row"><span>${v}</span><button class="a17-switch ${o[k]?'on':''}" role="switch" aria-checked="${!!o[k]}" aria-label="${v}" onclick="a17Toggle('${k}')"><i></i></button></div>`).join('')}<p class="p15-help">Параметры сохраняются локально; биллинг и серверные ограничения не активируются.</p></section></div>`;}
-function a17EditSettings(){const o=S.adminSettings||{hor:18,batch:5,comp:4,public:true,billing:false};openObjectSidebar('Ограничения',`<div class="p15-editor">${a17EditField('Горизонт календаря, мес.','hor',o.hor,'number')}${a17EditField('Лимит пакетной отправки','batch',o.batch,'number')}${a17EditField('Лимит сравнения','comp',o.comp,'number')}</div>${btn('Сохранить','a17SaveSettings()','','check')}`);}
-function a17SaveSettings(){const n=Object.fromEntries(['hor','batch','comp'].map(k=>[k,Number(get('a17-'+k))]));if(Object.values(n).some(v=>!Number.isInteger(v)||v<1||v>1000))return toast('Введите целые значения от 1 до 1000','error');savePartnerData14('adminSettings',{public:true,billing:false,...S.adminSettings,...n},'Ограничения сохранены');}
+function a17EditSettings(){const o=S.adminSettings||{hor:18,batch:5,comp:4,public:true,billing:false};openObjectSidebar('Ограничения',`<div class="p15-editor">${a17EditField('Горизонт календаря, мес. *','hor',o.hor,'number')}${a17EditField('Лимит пакетной отправки *','batch',o.batch,'number')}${a17EditField('Лимит сравнения *','comp',o.comp,'number')}</div>${btn('Сохранить','a17SaveSettings()','','check')}`);}
+function a17SaveSettings(){const n=Object.fromEntries(['hor','batch','comp'].map(k=>[k,Number(get('a17-'+k))]));if(!formValid(()=>Object.keys(n).map(k=>{const x=Number(get('a17-'+k));return [!Number.isInteger(x)||x<1||x>1000,'a17-'+k,'Введите целое значение от 1 до 1000'];})))return;savePartnerData14('adminSettings',{public:true,billing:false,...S.adminSettings,...n},'Ограничения сохранены');}
 function a17Toggle(k){const o={hor:18,batch:5,comp:4,public:true,billing:false,...S.adminSettings};o[k]=!o[k];savePartnerData14('adminSettings',o,'Настройка сохранена');}
 function admin17(){if(S.page==='overview')return a17Overview();if(S.page==='analytics')return a17Analytics();if(S.page==='settings')return a17Settings();return a17Titles[S.page]?a17List(S.page):a17Overview();}
 
