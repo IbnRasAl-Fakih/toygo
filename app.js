@@ -27,6 +27,9 @@ let currentId = 1,
   detailTab = "Обзор",
   pendingAction = null;
 const V = (id) => {
+    // Contractors the client added to the plan by hand have negative ids.
+    const own = id < 0 && S.ownOffers?.find((x) => x.id == id);
+    if (own) return own;
     const v = venues.find((x) => x.id == id) || venues[0];
     return quiet() ? quietHall(v) : v;
   },
@@ -523,10 +526,10 @@ function resource(v) {
   return `<div class="panel stack"><h3>${esc(v.space)}</h3>${v.cat === 0 ? `<p>${offerCapacity(v)}</p>` : ""}<ul class="offer-includes">${offerIncludes[v.cat].map((x) => `<li>${I("check")}${x}</li>`).join("")}</ul><strong>${offerPrice(v)}</strong>${btn("Выбрать предложение", `selectOffer(${v.id})`, "soft")}</div>`;
 }
 function selectOffer(id) {
-  S.selected = S.selected.filter((x) => V(x).cat !== V(id).cat);
-  S.selected.push(id);
+  const known = !quiet() && S.selected.includes(id);
+  addToPlan([id]);
   save();
-  toast(`Предложение добавлено в «${planName()}»`, "success");
+  toast(known ? `Это предложение уже есть в «${planName()}»` : !quiet() && S.events.length > 1 ? `Предложение добавлено в план «${planEvent().name}»` : `Предложение добавлено в «${planName()}»`, known ? "info" : "success");
   render();
 }
 // Illustrations for empty pages. Colours come from the theme, so the calm section gets quieter ones.
@@ -600,10 +603,21 @@ function compare() {
       : quiet() ? empty("Пока нечего сравнивать", "Добавьте залы, чтобы сравнить цены и вместимость.", "Подобрать зал", "go('catalog')", "scales") : collectionEmpty("compare")
   }`;
 }
-function removeSelected(id) {
+function removeSelected(id, sure = false) {
+  if (!quiet() && !sure && (id < 0 || S.offerDeals?.[id])) return askRemoveOffer(id);
+  if (sure) closeModal();
+  const cat = V(id).cat, wasMain = !quiet() && mainOffer(cat)?.id === id;
   S.selected = S.selected.filter((x) => x !== id);
+  if (wasMain) delete S.mainOffers?.[cat];
+  if (!quiet()) {
+    delete S.offerStatus?.[id];
+    delete S.offerDeals?.[id];
+    if (id < 0) S.ownOffers = S.ownOffers.filter((x) => x.id !== id);
+  }
   save();
   render();
+  // The next option takes the place of the main one, so the budget changes: say so.
+  if (wasMain && mainOffer(cat)) toast(`Теперь основной вариант: ${mainOffer(cat).name}`, "info");
 }
 function eventModal(edit = false) {
   let e = S.events.find((x) => x.id === S.eventId);
@@ -623,15 +637,14 @@ function saveEvent(edit) {
   }
   let e = {
     type: get("etype") || "Другое",
-    id: edit ? S.eventId : Date.now(),
+    id: edit ? S.eventId : newEventId(),
     name: get("ename"),
     date: get("edate"),
     guests: Math.max(0, +get("eg") || 0),
     budget: Math.max(0, +get("eb") || 0),
   };
   if (edit) S.events = S.events.map((x) => (x.id === e.id ? e : x));
-  else S.events.push(e);
-  S.eventId = e.id;
+  else addEvent(e);
   closeModal();
   save();
   render();
@@ -663,6 +676,11 @@ function clientLead(id) {
 function confirmClient(id) {
   let l = S.leads.find((x) => x.id === id);
   l.clientConfirmed = true;
+  if (!quiet()) {
+    // The request can belong to the plan of an event that is not open now.
+    const plan = l.plan == null || l.plan === planEvent()?.id ? S : S.plans?.[l.plan];
+    if (plan?.selected?.includes(l.listing)) putOfferStatus(l.listing, "BOOKED", plan);
+  }
   save();
   closeModal();
   render();
@@ -840,19 +858,31 @@ function authVerify() {
 let leadDraft = {};
 function startLead(ids) {
   leadTargets = ids;
+  const calm = quiet(), own = calm ? null : planEvent();
   leadDraft = {
-    event: S.event,
-    date: S.date,
-    guests: S.guests,
+    event: own?.type || S.event,
+    date: own?.date || S.date,
+    guests: own?.guests || S.guests,
     budget: 0,
     note: "",
   };
-  const calm = quiet(), menus = calm ? Object.keys(V(ids[0]).menus) : [];
+  const menus = calm ? Object.keys(V(ids[0]).menus) : [];
   openModal(
     ids.length > 1 ? (calm ? "Заявка в несколько залов" : "Пакетная заявка") : "Оставить заявку",
-    `<p>Получатели: <strong>${ids.map((id) => V(id).name).join(", ")}</strong></p><br>${requiredField("ФИО", input("lfio", (S.user && S.leads.find((l) => l.name)?.name) || "", "text", 'maxlength="100" autocomplete="name" placeholder="Как к вам обращаться?"'))}${requiredField("Тип мероприятия", select("le", calm ? quietEvents : eventOptions("Выберите тип"), S.event, 'onchange="pickLeadEvent(this.value)"'))}${field("Дата (можно не указывать)", input("ld", S.date, "date", futureOnly()))}${requiredField("Гости", groupedInput("lg", S.guests || "", 'placeholder="Сколько?" aria-describedby="lead-capacity" oninput="checkLeadCapacity()"'))}<div id="lead-capacity" class="lead-capacity" role="alert" hidden></div>${calm ? field("Меню", select("lm", quietMenus.filter(([k]) => k === "any" || menus.includes(k)), S.quietMenu)) : field("Бюджет, ₸ (необязательно)", groupedInput("lb"))}${field("Комментарий", `<textarea id="ln" placeholder="${calm ? "Время, пожелания по меню и рассадке" : "Расскажите о мероприятии"}"></textarea>`)}<label class="check"><input id="share" type="checkbox"> Согласен передать контакт указанным партнёрам</label>${calm ? '<p class="quiet-consent">Контакт нужен только для этой заявки. Акций и рассылок не будет.</p>' : ""}${btn("Отправить заявку", "submitLead()", "", "mail")}`,
+    `<p>Получатели: <strong>${ids.map((id) => V(id).name).join(", ")}</strong></p><br>${own ? field("Для какого мероприятия", select("lplan", [...S.events.map((e) => [e.id, e.name]), ["new", "Новое мероприятие"]], own.id, 'onchange="pickLeadPlan(this.value)"')) : ""}${requiredField("ФИО", input("lfio", (S.user && S.leads.find((l) => l.name)?.name) || "", "text", 'maxlength="100" autocomplete="name" placeholder="Как к вам обращаться?"'))}${requiredField("Тип мероприятия", select("le", calm ? quietEvents : eventOptions("Выберите тип"), leadDraft.event, 'onchange="pickLeadEvent(this.value)"'))}${field("Дата (можно не указывать)", input("ld", leadDraft.date, "date", futureOnly()))}${requiredField("Гости", groupedInput("lg", leadDraft.guests || "", 'placeholder="Сколько?" aria-describedby="lead-capacity" oninput="checkLeadCapacity()"'))}<div id="lead-capacity" class="lead-capacity" role="alert" hidden></div>${calm ? field("Меню", select("lm", quietMenus.filter(([k]) => k === "any" || menus.includes(k)), S.quietMenu)) : field("Бюджет, ₸ (необязательно)", groupedInput("lb"))}${field("Комментарий", `<textarea id="ln" placeholder="${calm ? "Время, пожелания по меню и рассадке" : "Расскажите о мероприятии"}"></textarea>`)}<label class="check"><input id="share" type="checkbox"> Согласен передать контакт указанным партнёрам</label>${calm ? '<p class="quiet-consent">Контакт нужен только для этой заявки. Акций и рассылок не будет.</p>' : ""}${btn("Отправить заявку", "submitLead()", "", "mail")}`,
   );
   formProblems = leadProblems;
+  checkLeadCapacity();
+}
+// The request takes the type, date and guests of the event it is for.
+function pickLeadPlan(id) {
+  const event = S.events.find((e) => e.id == id) || { type: "", date: "", guests: 0 };
+  for (const [field, value] of [["le", event.type], ["ld", event.date]]) {
+    const el = document.getElementById(field);
+    el.value = value;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  document.getElementById("lg").value = groupDigits(event.guests || "");
   checkLeadCapacity();
 }
 // Halls of the request that cannot seat this many guests: named under the field, and the request is not sent.
@@ -882,6 +912,7 @@ function submitLead() {
     guests: +get("lg") || 0,
     budget: +get("lb") || 0,
     note: get("ln"),
+    plan: get("lplan"),
     ...(quiet() && get("lm") !== "any" ? { menu: get("lm") } : {}),
   };
   if (!S.user) {
@@ -891,12 +922,16 @@ function submitLead() {
 }
 function commitLead() {
   let ids = [];
+  // «Мой той»: the event this request is for. None means that an event is made from the request.
+  const { plan, ...data } = leadDraft, sent = [];
+  const planId = quiet() || plan === "new" ? null : (S.events.find((e) => e.id == plan) || planEvent())?.id ?? null;
   const repeated = new Set(), same = (l, key) => String(l[key] || "").trim() === String(leadDraft[key] || "").trim();
   for (let id of leadTargets) {
     let ex = S.leads.find(
       (l) =>
         l.listing === id &&
         ["date", "event", "guests", "budget", "note", "menu"].every((key) => same(l, key)) &&
+        (planId == null || l.plan == null || l.plan === planId) &&
         l.status !== "WITHDRAWN",
     );
     if (ex) {
@@ -910,15 +945,19 @@ function commitLead() {
       id: "TG-" + (2000 + S.leads.length + 1),
       listing: id,
       status: "NEW",
-      ...leadDraft,
+      ...data,
     };
     S.leads.unshift(l);
+    sent.push(l);
     if (id === 1) S.partnerLeads.unshift({ ...l });
     ids.push(l.id);
     audit("Создана заявка " + l.id);
   }
-  save();
   const several = leadTargets.length > 1, allRepeated = repeated.size === leadTargets.length;
+  if (!allRepeated && !quiet()) planLeads(sent, planId);
+  // The calm plan keeps one hall: a free place is filled at once, a chosen hall is replaced only on request.
+  if (!allRepeated && quiet() && !several && !S.selected.length) putHallInPlan(leadTargets);
+  save();
   const list = `<ul class="lead-sent__list">${leadTargets.map((id, i) => { const v = V(id); return `<li><img src="${esc(v.photos[0].url)}" alt=""><div><strong>${esc(v.name)}</strong><small>Заявка ${esc(ids[i])}${repeated.has(id) && !allRepeated ? " · отправлена раньше" : ""}</small><a href="tel:+77000000000">${I("phone")}<span>+7 (700) 000-00-00</span></a></div></li>`; }).join("")}</ul>`;
   if (allRepeated) {
     openModal(
@@ -941,40 +980,50 @@ function commitLead() {
   );
   render();
 }
-// The offers of the request that was just sent can go to «Мой той». The plan keeps one offer per category.
+// Partners get into «Мой той» together with the request. The calm plan keeps one hall and asks before replacing it.
 function leadPlan() {
-  const calm = quiet(), plan = planName(), cat = (id) => V(id).cat;
-  const several = new Set(leadTargets.map(cat)).size < leadTargets.length;
-  const inPlan = (id) => S.selected.includes(id);
-  const added = (calm || S.events.length > 0) && (several ? leadTargets.some(inPlan) : leadTargets.every(inPlan));
-  const box = (ic, title, text, action) => `<section class="lead-plan" role="status"><span class="lead-plan__icon">${I(ic)}</span><div><h3>${title}</h3><p>${text}</p></div>${action}</section>`;
-  if (added) return box("check", `Добавлено в «${plan}»`, "Статус заявки виден в плане.", btn(`Открыть «${plan}»`, "closeModal();go('mytoy')", "sec", "calendar"));
-  const replaced = S.selected.filter((x) => !leadTargets.includes(x) && leadTargets.some((id) => cat(id) === cat(x)));
-  const text = replaced.length ? `Сейчас в плане: ${replaced.map((x) => esc(V(x).name)).join(", ")}. Новый выбор заменит прежний.`
-    : several ? "Выберите один вариант для плана." : calm ? "Зал, дата и статус заявки будут в одном месте." : "Отслеживайте статус заявки и планируйте бюджет мероприятия.";
+  const plan = planName(), box = (ic, title, text, action) => `<section class="lead-plan" role="status"><span class="lead-plan__icon">${I(ic)}</span><div><h3>${title}</h3><p>${text}</p></div>${action}</section>`;
+  const added = (text) => box("check", `Добавлено в «${plan}»`, text, btn(`Открыть «${plan}»`, "closeModal();go('mytoy')", "sec", "calendar"));
+  if (!quiet()) return added(`План «${esc(planEvent().name)}»: отмечайте статус, цену и предоплату.`);
+  const several = leadTargets.length > 1, inPlan = (id) => S.selected.includes(id);
+  if (leadTargets.some(inPlan)) return added("Статус заявки виден в плане.");
+  const text = S.selected.length ? `Сейчас в плане: ${S.selected.map((x) => esc(V(x).name)).join(", ")}. Новый выбор заменит прежний.`
+    : several ? "Выберите один вариант для плана." : "Зал, дата и статус заявки будут в одном месте.";
   const buttons = several ? leadTargets.map((id) => btn(esc(V(id).name), `addLeadToPlan([${id}])`, "", "plus")).join("")
-    : btn(replaced.length ? "Заменить в плане" : calm ? "Добавить в план" : "Добавить в мероприятие", `addLeadToPlan([${leadTargets.join(",")}])`, "", "plus");
+    : btn(S.selected.length ? "Заменить в плане" : "Добавить в план", `addLeadToPlan([${leadTargets.join(",")}])`, "", "plus");
   return box("calendarHeart", `Добавить в «${plan}»`, text, buttons);
 }
-function addLeadToPlan(ids) {
-  const { event, date, guests, budget, menu } = leadDraft;
-  if (quiet()) {
-    if (menu) S.quietMenu = menu;
-    S.date ||= date;
-    S.guests ||= guests;
-  } else if (!S.events.length) {
-    // The first event is made from the request, so the client does not fill in the same data twice.
-    S.eventId = Date.now();
-    S.events.push({ id: S.eventId, name: event === "Другое" ? "Моё мероприятие" : event, type: event, date, guests, budget });
+function planLeads(sent, planId) {
+  const { event, date, guests, budget } = leadDraft;
+  if (planId == null) addEvent({ id: newEventId(), name: event === "Другое" ? "Моё мероприятие" : event, type: event, date, guests, budget });
+  else if (planId !== planEvent().id) openPlan(planId);
+  const own = planEvent();
+  // What the client has just filled in for the partner is not asked again in the plan.
+  own.date ||= date;
+  own.guests ||= guests;
+  addToPlan(leadTargets);
+  for (const l of sent) {
+    l.plan = own.id;
+    // A new request after a refusal starts the talks again. Later stages set by the client stay.
+    if (S.offerStatus?.[l.listing] === "REFUSED") delete S.offerStatus[l.listing];
   }
-  S.selected = [...S.selected.filter((x) => !ids.some((id) => V(id).cat === V(x).cat)), ...ids];
+}
+function putHallInPlan(ids) {
+  const { date, guests, menu } = leadDraft;
+  if (menu) S.quietMenu = menu;
+  S.date ||= date;
+  S.guests ||= guests;
+  addToPlan(ids);
+}
+function addLeadToPlan(ids) {
+  putHallInPlan(ids);
   save();
   render();
   document.querySelector(".lead-plan").outerHTML = leadPlan();
   document.querySelector(".lead-plan .btn").focus();
 }
-// The latest request to this offer that was not withdrawn, in the current section.
-const offerLead = (id) => S.leads.find((l) => l.listing === id && l.status !== "WITHDRAWN" && isQuietEvent(l.event) === quiet());
+// The latest request to this offer that was not withdrawn, in the current section and for the open event.
+const offerLead = (id) => S.leads.find((l) => l.listing === id && l.status !== "WITHDRAWN" && isQuietEvent(l.event) === quiet() && (quiet() || l.plan == null || l.plan === planEvent()?.id));
 function review(id) {
   if (!S.leads.some((l) => l.listing === id))
     return toast("Отзыв доступен после отправки заявки");
@@ -1917,7 +1966,7 @@ function legalPage() {
     ["users", "Права и обязанности пользователей", "users", `<h3>Вы можете</h3>${list(["искать и сравнивать предложения, сохранять подходящие;", "отправлять заявки одному или нескольким партнёрам и следить за их статусом;", "отозвать заявку, пока она не завершена;", "оставлять отзывы о партнёрах;", "отказаться от предложения партнёра до заключения договора с ним."])}<h3>Вы обязаны</h3>${list(["указывать достоверные имя, номер телефона и параметры мероприятия;", "не передавать другим код для входа;", "отправлять заявки только с намерением обсудить услугу и не дублировать их;", "писать отзывы о собственном опыте, без оскорблений и чужих персональных данных;", "не нарушать работу сервиса и не собирать с него данные автоматически."])}<p>При нарушении правил TOYGO может отклонить отзыв или ограничить доступ к сервису.</p>`],
     ["requests", "Порядок отправки заявок и согласования услуг", "mail", `<ol><li><strong>Вы заполняете заявку.</strong> Укажите имя, номер телефона, тип и дату мероприятия, число гостей, бюджет и пожелания.</li><li><strong>Вы подтверждаете передачу контакта.</strong> Заявку получают только партнёры, которые в ней указаны.</li><li><strong>Партнёр рассматривает заявку.</strong> Он связывается с вами и уточняет детали. Статус виден в разделе «Мои заявки».</li><li><strong>Вы согласуете условия.</strong> Дату, состав услуг, стоимость, предоплату и порядок отмены обсудите с партнёром напрямую.</li><li><strong>Вы заключаете договор с партнёром.</strong> Советуем закрепить все условия письменно до внесения предоплаты.</li></ol><p>Заявка не является бронированием, договором или оплатой. Дата закрепляется за вами только после подтверждения партнёра на согласованных с ним условиях.</p><p>Заявку можно отозвать в разделе «Мои заявки». Если партнёр уже получил ваш контакт, сообщите ему об отказе.</p>`],
     ["liability", "Ответственность платформы и партнёров", "checkCircle", `<h3>TOYGO отвечает</h3>${list(["за работу сервиса и передачу заявки указанным в ней партнёрам;", "за проверку карточек и отзывов перед публикацией;", "за обработку и защиту персональных данных, полученных через сервис."])}<h3>Партнёр отвечает</h3>${list(["за достоверность описаний, фотографий, цен и сведений о свободных датах;", "за наличие разрешений, если они нужны для его деятельности;", "за качество, сроки и безопасность услуг;", "за исполнение договора, возврат оплаты и рассмотрение претензий по услуге;", "за сохранность контактов, полученных из заявки, и их использование только для связи по ней."])}<p>TOYGO не является стороной договора между вами и партнёром и не принимает оплату за его услуги. Цены и свободные даты в каталоге уточняйте у партнёра до заключения договора.</p><p>Эти правила не ограничивают права потребителей, установленные законодательством Республики Казахстан.</p>`],
-    ["data", "Какие данные мы обрабатываем и зачем", "file", `${list(["<strong>Номер телефона и имя</strong> — для входа, отправки заявок и связи с вами.", "<strong>Параметры мероприятия</strong> (тип, дата, число гостей, бюджет, пожелания) — для подбора предложений и подготовки заявки.", "<strong>Заявки и их статусы</strong> — чтобы вы и партнёр видели ход согласования.", "<strong>Избранное, сравнение и планы мероприятий</strong> — чтобы вы могли вернуться к ним позже.", "<strong>Отзывы</strong> — для публикации на странице партнёра после проверки.", "<strong>Контакты и материалы партнёров</strong> — для рассмотрения заявки на партнёрство и размещения предложений."])}<p>Имя, телефон и параметры мероприятия получают партнёры, которых вы указали в заявке. Данные также могут получать подрядчики, обеспечивающие работу сервиса, например отправку SMS, и государственные органы в случаях, предусмотренных законом.</p><p>Данные хранятся, пока они нужны для этих целей, если закон не требует иного срока. Не указывайте в заявках и отзывах данные документов и банковских карт.</p>`],
+    ["data", "Какие данные мы обрабатываем и зачем", "file", `${list(["<strong>Номер телефона и имя</strong> — для входа, отправки заявок и связи с вами.", "<strong>Параметры мероприятия</strong> (тип, дата, число гостей, бюджет, пожелания) — для подбора предложений и подготовки заявки.", "<strong>Заявки и их статусы</strong> — чтобы вы и партнёр видели ход согласования.", "<strong>Избранное, сравнение и планы мероприятий</strong>, включая цены, предоплаты и подрядчиков, которых вы добавили сами, — чтобы вы могли вернуться к ним позже.", "<strong>Отзывы</strong> — для публикации на странице партнёра после проверки.", "<strong>Контакты и материалы партнёров</strong> — для рассмотрения заявки на партнёрство и размещения предложений."])}<p>Имя, телефон и параметры мероприятия получают партнёры, которых вы указали в заявке. Данные также могут получать подрядчики, обеспечивающие работу сервиса, например отправку SMS, и государственные органы в случаях, предусмотренных законом.</p><p>Данные хранятся, пока они нужны для этих целей, если закон не требует иного срока. Не указывайте в заявках и отзывах данные документов и банковских карт.</p>`],
     ["personal", "Права пользователя в отношении персональных данных", "user", `<p>По Закону Республики Казахстан «О персональных данных и их защите» вы вправе:</p>${list(["узнать, есть ли у нас ваши данные, какие именно, откуда они получены, для чего и как долго обрабатываются;", "потребовать изменить или дополнить данные, если для этого есть подтверждённые документами основания;", "потребовать заблокировать или обезличить данные, если нарушены условия их обработки;", "потребовать удалить данные, собранные или обработанные с нарушением закона, и в других предусмотренных законом случаях;", "отозвать согласие на обработку данных и их передачу третьим лицам;", "согласиться на размещение данных в открытых источниках или отказаться от него;", "защищать свои права, в том числе требовать возмещения морального и материального вреда."])}<p>Чтобы воспользоваться этими правами, направьте запрос в службу поддержки TOYGO. Для защиты ваших данных мы можем попросить подтвердить, что номер телефона принадлежит вам.</p><p>После отзыва согласия мы прекратим обработку данных в течение 15 рабочих дней либо направим мотивированный отказ. Согласие нельзя отозвать, если это противоречит закону или остаётся неисполненное обязательство. Без номера телефона вход и отправка заявок недоступны.</p><p>Если партнёр уже получил ваши данные из заявки, запрос можно направить и ему.</p>`],
     ["help", "Вопросы и поддержка", "help", `<p>О поиске предложений, заявках и планировании мероприятия читайте в разделе помощи. С вопросами об услуге, цене или договоре обращайтесь к партнёру, а о работе сервиса и персональных данных — в службу поддержки TOYGO.</p>${operatorDetails()}${btn("Перейти в раздел помощи", "go('help')", "sec", "arrow")}`],
   ];

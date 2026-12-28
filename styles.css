@@ -2558,6 +2558,38 @@ td strong {
   height: 150px;
   border-radius: 10px;
 }
+.toy-options { display: grid; gap: 12px; margin-top: 12px; }
+.toy-option { padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
+.toy-option--main { border-color: #dfae24; background: var(--gold-soft); }
+.toy-option__pick { display: inline-flex; align-items: center; gap: 9px; min-height: 28px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.toy-option__pick input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: var(--p); cursor: pointer; }
+.toy-option--main .toy-option__pick { color: var(--p); font-weight: 700; }
+.toy-option .toy-service__body { margin-top: 10px; }
+.toy-option__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.toy-option__next { font-size: 13px; line-height: 1.4; }
+.toy-option--refused .toy-service__body .photo img { filter: grayscale(1); opacity: .6; }
+.toy-option--refused .toy-option__pick, .toy-option--refused .toy-option__pick input { cursor: default; }
+.toy-card__links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 16px; }
+.toy-option .toy-service__info { grid-template-columns: minmax(0, 1fr); }
+.toy-deal { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; }
+.toy-deal dt { color: var(--muted); font-size: 12px; }
+.toy-deal dd { margin: 2px 0 0; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.toy-deal__edit { justify-self: start; padding-inline: 0; white-space: normal; text-align: left; }
+.toy-service__body--own { grid-template-columns: auto minmax(0, 1fr) !important; }
+.toy-own__phone { display: inline-flex; align-items: center; gap: 6px; justify-self: start; color: var(--p); font-weight: 700; }
+.toy-own__phone .ic { width: 16px; height: 16px; }
+.toy-budget__paid { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+.toy-budget__paid > div { display: flex; justify-content: space-between; gap: 10px; }
+.toy-status { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 13px; }
+.toy-status .custom-control { width: 208px; }
+.toy-status .custom-control__trigger { min-height: 36px; padding: 6px 12px; font-size: 13px; font-weight: 700; }
+.toy-status--sent .custom-control__trigger, .toy-status--talks .custom-control__trigger { border-color: #dfae24; }
+.toy-status--agreed .custom-control__trigger { border-color: var(--p); color: var(--p); }
+.toy-status--booked .custom-control__trigger { border-color: var(--p); background: var(--p); color: #fff; }
+.toy-status--booked .custom-control__chevron { border-color: #fff; }
+.toy-status--refused .custom-control__trigger { border-color: #b42342; color: #b42342; }
+.toy-chosen--booked { background: var(--p) !important; color: #fff !important; }
+@media (max-width: 480px) { .toy-status { width: 100%; } .toy-status .custom-control { width: auto; flex: 1; } }
 .toy-service__info {
   display: grid;
   align-content: start;

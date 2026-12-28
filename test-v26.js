@@ -18,17 +18,54 @@ vm.runInContext(`
     Object.assign(S,before);[closeModal,render,toast]=dom;
   }
   {
-    const before=structuredClone(S),dom=[save,render,document.querySelector];save=render=()=>{};document.querySelector=()=>({focus(){}});
+    const before=structuredClone(S),dom=[save,render,document.querySelector,toast];save=render=toast=()=>{};Object.assign(globalThis,{scrollY:0,setTimeout(){}});document.querySelector=()=>({focus(){}});
     const [a,b]=venues.filter(v=>v.cat===0).map(v=>v.id),host=venues.find(v=>v.cat===2).id;
     leadDraft={event:'Юбилей',date:'2027-06-20',guests:80,budget:900000};S.leads=[{id:'TG-1',listing:a,status:'NEW',event:'Юбилей'}];
-    leadTargets=[a];if(!leadPlan().includes('Добавить в мероприятие'))fail('Offer to add to the plan');
-    addLeadToPlan([a]);if(S.events.length!==1||S.events[0].guests!==80||S.selected.join()!==''+a||!leadPlan().includes('Добавлено'))fail('Add to the plan');
+    leadTargets=[a];planLeads([],null);if(S.events.length!==1||S.events[0].guests!==80||S.selected.join()!==''+a||!leadPlan().includes('Добавлено'))fail('A request makes the first event');
     if(!mytoy().includes('clientLead(')||/undefined|NaN/.test(mytoy()))fail('Request status in the plan');
-    leadTargets=[b];if(!leadPlan().includes('Заменить в плане'))fail('Warn about replacing');
-    addLeadToPlan([b]);if(S.events.length!==1||S.selected.join()!==''+b)fail('Replace in the plan');
-    leadTargets=[b,host];addLeadToPlan([b,host]);if(S.selected.length!==2)fail('Several categories');
-    S.selected=[];leadTargets=[a,b];if(leadPlan().split('addLeadToPlan(').length!==3)fail('One hall of several');
-    Object.assign(S,before);leadTargets=[];[save,render,document.querySelector]=dom;
+    leadTargets=[b,host];planLeads([],S.events[0].id);if(S.events.length!==1||S.selected.join()!==[a,b,host].join()||mainOffer(0).id!==a)fail('Second option in the category');
+    const cost=id=>V(id).price*80+V(host).price,shown=()=>mytoy().includes('<strong>≈ '+fmt(planTotal(S.events[0])));
+    if(planTotal(S.events[0])!==cost(a)||!shown())fail('Budget counts the main option only');
+    const get=document.getElementById;document.getElementById=()=>null;setMainOffer(b);document.getElementById=get;
+    if(mainOffer(0).id!==b||planTotal(S.events[0])!==cost(b)||cost(a)===cost(b)||!shown()||S.selected.join()!==[a,b,host].join())fail('Budget after another main option');
+    {const h=mytoy();if(h.split('type="radio"').length!==4||h.split('Основной вариант</span>').length!==3||h.split('Сделать основным').length!==2||!h.includes('startLead(['+b+','+host+'])'))fail('Options in the plan');}
+    selectOffer(a);if(S.selected.length!==3)fail('The same offer twice');
+    if(planStatus(a)!=='SENT'||planStatus(b)!=='REVIEW'||mytoy().includes('>Заявка отправлена<')!==true)fail('Automatic statuses');
+    {const get=document.getElementById;document.getElementById=()=>null;const total=planTotal(S.events[0]);
+    for(const s of ['BOOKED','TALKS','AGREED']){setOfferStatus(b,s);if(planStatus(b)!==s||planTotal(S.events[0])!==total)fail('Status '+s);}
+    setOfferStatus(b,'REFUSED');if(mainOffer(0).id!==a||planTotal(S.events[0])!==cost(a)||!mytoy().includes('Не участвует в плане'))fail('A refused option leaves the budget');
+    setOfferStatus(a,'REFUSED');if(mainOffer(0)||/undefined|NaN/.test(mytoy()))fail('All options refused');
+    setOfferStatus(a,'SENT');if(S.offerStatus[a]||mainOffer(0).id!==a)fail('Back to the automatic status');
+    setOfferStatus(b,'BOOKED');if(mainOffer(0).id!==b||!mytoy().includes('забронировано: 1')||!mytoy().includes('✓ Забронировано'))fail('A booked option becomes the main one');
+    setOfferStatus(host,'TALKS');if(!mytoy().includes("go('leads')")||mytoy().includes('Отправить заявки ('))fail('No requests left to send');
+    document.getElementById=get;}
+    removeSelected(b);if(mainOffer(0).id!==a||S.mainOffers[0]||S.offerStatus[b])fail('Main option after removal');
+    {
+      // Agreed price, prepayment and contractors of the client.
+      const own=S.events[0],doc=document.getElementById,oldValid=formValid,close=closeModal,open=openModal;let form={},asked='';document.getElementById=k=>k in form?{value:form[k]}:null;formValid=p=>!p().some(([bad])=>bad);closeModal=()=>{};openModal=t=>{asked=t;};
+      form={dprice:'1000000',dpaid:'1200000'};saveDeal(a);if(offerDeal(a))fail('Prepayment above the price');
+      form.dpaid='300000';saveDeal(a);if(planTotal(own)!==1000000+V(host).price||planPaid()!==300000||planExact())fail('Agreed price in the budget');
+      if(!mytoy().includes('Осталось заплатить')||!mytoy().includes(fmt(700000)))fail('Rest of the payment');
+      form={oname:'Тамада Ерлан',ocat:'2',ophone:'701 123',oprice:'200000'};saveOwnOffer(0);if(S.ownOffers.length)fail('Unfinished phone number');
+      form.ophone='701 123 45 67';saveOwnOffer(0);const mine=S.ownOffers[0]?.id;
+      if(!(mine<0)||V(mine).name!=='Тамада Ерлан'||mainOffer(2).id!==host||planStatus(mine)!=='REVIEW')fail('Own contractor');
+      setMainOffer(mine);form={dprice:'180000'};saveDeal(mine);if(planTotal(own)!==1180000||!planExact()||mytoy().includes('<strong>≈'))fail('Exact budget');
+      if(/undefined|NaN/.test(mytoy())||mytoy().includes("startLead(["+mine)||mytoy().includes("'detail',-"))fail('Own contractor in the plan');
+      removeSelected(mine);if(asked!=='Убрать из плана?'||!S.ownOffers.length)fail('Ask before removing');
+      removeSelected(mine,true);if(S.ownOffers.length||S.offerDeals[mine]||S.selected.includes(mine)||mainOffer(2).id!==host)fail('Remove own contractor');
+      // Every event has its own plan.
+      const first=S.selected.join(),guests=S.events[0].guests;S.events[0].id=S.eventId=1;S.leads=[];
+      addEvent({id:2,name:'Юбилей',type:'Юбилей',date:'',guests:0,budget:0});if(S.selected.length||S.eventId!==2||offerDeal(a)||!S.plans[1])fail('A new event starts with an empty plan');
+      leadDraft={name:'А',event:'Юбилей',date:'2027-08-01',guests:50,budget:0,note:'',plan:'2'};leadTargets=[b];commitLead();
+      if(S.leads[0].plan!==2||planStatus(b)!=='SENT'||S.events[1].guests!==50||S.selected.join()!==''+b)fail('Request for the chosen event');
+      switchEvent(1);if(S.selected.join()!==first||!offerDeal(a)||planStatus(b)!=='REVIEW'||S.events[0].guests!==guests)fail('Plan of the first event');
+      confirmClient(S.leads[0].id);if(S.plans[2].offerStatus[b]!=='BOOKED'||S.offerStatus[b])fail('Booking in the plan of another event');
+      leadDraft.plan='new';leadDraft.note='Ещё';commitLead();if(S.events.length!==3||S.selected.join()!==''+b||S.plans[1].selected.join()!==first)fail('A new event from the request');
+      deleteEvent(S.eventId);if(S.eventId!==2||planStatus(b)!=='BOOKED')fail('Plan after deleting an event');
+      deleteEvent(1);if(S.eventId!==2||S.plans[1])fail('Delete an event that is not open');
+      document.getElementById=doc;formValid=oldValid;closeModal=close;openModal=open;
+    }
+    Object.assign(S,before);leadTargets=[];[save,render,document.querySelector,toast]=dom;delete globalThis.setTimeout;
   }
   {
     const before=structuredClone(S),dom=[save,render,openModal];let title='',body='';save=render=()=>{};openModal=(t,b)=>{title=t;body=b;};
@@ -87,6 +124,8 @@ vm.runInContext(`
   const calmPages=()=>({header:header(),footer:footer(),home:home(),catalog:catalog(),favorites:favorite(),compare:compare(),plan:mytoy(),help:helpPage(),leads:clientLeads(),legal:legalPage()});
   const checkCalm=pages=>{for(const [name,h] of Object.entries(pages)){const m=h.match(festive);if(m)fail('Festive in calm '+name+': '+h.slice(Math.max(0,m.index-40),m.index+30));}};
   checkCalm(calmPages());
+  {const own=structuredClone(S);S.selected=[];leadTargets=[8];if(!leadPlan().includes('Добавить в план'))fail('Calm plan before');S.selected=[1];if(!leadPlan().includes('Заменить в плане'))fail('Calm plan replaces a hall');Object.assign(S,own);leadTargets=[];}
+  S.selected=[];addToPlan([1]);addToPlan([8]);if(S.selected.join()!=='8')fail('The calm plan keeps one hall');S.selected=[];
   if(chosen()!=='Ас и поминальные обеды'||routeUrl('festive')!=='/')fail('Way back from the calm section');
   for(const v of calmHalls){if(quietHall(v).photos.some(p=>!fileExists(p.url)))fail('Missing calm picture '+v.id);currentId=v.id;for(const tab of ['Обзор','Меню','Даты','Отзывы','Условия'])for(const date of ['','2027-06-20']){detailTab=tab;S.date=date;checkCalm({['detail '+v.id+' '+tab]:detail()});}}
   Object.assign(S,{fav:[1,5],cmp:[1,8],selected:[8],leads:[{id:'T1',listing:1,event:'Свадьба',status:'NEW'},{id:'T2',listing:8,event:'Ас',status:'NEW',guests:90}]});
