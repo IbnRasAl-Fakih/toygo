@@ -7,7 +7,41 @@ vm.runInContext(`
   const fail=m=>{throw Error(m)};
   if(new Set(venues.map(v=>v.id)).size!==40||new Set(venues.map(v=>v.slug)).size!==40)fail('IDs or slugs');
   if(cats.length!==6||catSeo.length!==6||new Set(cats.map(c=>c[1])).size!==6)fail('Categories and their icons');
-  if(S.date!==''||S.events[0].date!=='')fail('Date must be empty by default');
+  if(contactHints.length!==cats.length||contactHints.some(t=>translateText(t)===t))fail('Contact text of every category');
+  if(S.date!==''||S.events.length)fail('Date and events must be empty by default');
+  {
+    const before=structuredClone(S),dom=[closeModal,render,toast];closeModal=render=toast=()=>{};
+    S.events=[1,2,3].map(id=>({id,name:'Той '+id,type:'Свадьба',date:'',guests:0,budget:0}));S.eventId=2;S.plannerNotes={2:'x',3:'y'};
+    deleteEvent(2);if(S.eventId!==3||S.plannerNotes[2]||!S.plannerNotes[3])fail('Delete event');
+    deleteEvent(3);if(S.eventId!==1)fail('Delete last event in the list');
+    deleteEvent(1);if(S.events.length||!mytoy().includes('eventModal()'))fail('No events left');
+    Object.assign(S,before);[closeModal,render,toast]=dom;
+  }
+  {
+    const before=structuredClone(S),dom=[save,render,document.querySelector];save=render=()=>{};document.querySelector=()=>({focus(){}});
+    const [a,b]=venues.filter(v=>v.cat===0).map(v=>v.id),host=venues.find(v=>v.cat===2).id;
+    leadDraft={event:'Юбилей',date:'2027-06-20',guests:80,budget:900000};S.leads=[{id:'TG-1',listing:a,status:'NEW',event:'Юбилей'}];
+    leadTargets=[a];if(!leadPlan().includes('Добавить в мероприятие'))fail('Offer to add to the plan');
+    addLeadToPlan([a]);if(S.events.length!==1||S.events[0].guests!==80||S.selected.join()!==''+a||!leadPlan().includes('Добавлено'))fail('Add to the plan');
+    if(!mytoy().includes('clientLead(')||/undefined|NaN/.test(mytoy()))fail('Request status in the plan');
+    leadTargets=[b];if(!leadPlan().includes('Заменить в плане'))fail('Warn about replacing');
+    addLeadToPlan([b]);if(S.events.length!==1||S.selected.join()!==''+b)fail('Replace in the plan');
+    leadTargets=[b,host];addLeadToPlan([b,host]);if(S.selected.length!==2)fail('Several categories');
+    S.selected=[];leadTargets=[a,b];if(leadPlan().split('addLeadToPlan(').length!==3)fail('One hall of several');
+    Object.assign(S,before);leadTargets=[];[save,render,document.querySelector]=dom;
+  }
+  {
+    const before=structuredClone(S),dom=[save,render,openModal];let title='',body='';save=render=()=>{};openModal=(t,b)=>{title=t;body=b;};
+    S.leads=[];const send=(ids,more={})=>{leadTargets=ids;leadDraft={name:'А',event:'Юбилей',date:'2027-06-20',guests:80,budget:0,note:'',...more};commitLead();return title;};
+    if(send([1])!=='Заявка отправлена!'||S.leads.length!==1)fail('First request');
+    if(send([1])!=='Вы уже отправили эту заявку'||S.leads.length!==1)fail('Repeated request');
+    if(send([1],{note:'Нужна сцена'})!=='Заявка отправлена!'||S.leads.length!==2)fail('Changed comment is a new request');
+    if(send([1],{date:'2027-07-20'})!=='Заявка отправлена!'||S.leads.length!==3)fail('Changed date is a new request');
+    if(send([1,2])!=='Заявка отправлена!'||S.leads.length!==4||body.split('отправлена раньше').length!==2)fail('Partly repeated requests');
+    if(send([1,2])!=='Вы уже отправили эти заявки'||S.leads.length!==4)fail('Repeated requests');
+    S.leads.forEach(l=>l.status='WITHDRAWN');if(send([1])!=='Заявка отправлена!')fail('Again after withdrawal');
+    Object.assign(S,before);leadTargets=[];[save,render,openModal]=dom;
+  }
   for(const v of venues){
     if(v.city!=='Алматы'||!v.about||!v.price||!v.photos.length)fail('Data '+v.id);
     if(v.photos.some(p=>!fileExists(p.url)))fail('Missing picture '+v.id);
@@ -30,22 +64,28 @@ vm.runInContext(`
   if(!catalogMapVenues.length||catalogMapVenues.some(v=>offerState(v)!=='AVAILABLE'))fail('Free dates filter');
   S.only=false;S.view='map';if(!catalog().includes('id="catalog-map"'))fail('Map');
   const share=shareData(3);
+  {const was=S.event;for(const [type,src] of Object.entries(heroArts)){S.event=type;if(!festiveEvents.includes(type)||!home().includes('src="'+src+'"')||!fileExists(src))fail('Picture for '+type);}S.event='Свадьба';if(!home().includes('img/hero/wedding.jpg'))fail('Picture for a wedding');for(S.event of ['','Другое'])if(!home().includes('img/hero/family.jpg')||!fileExists('img/hero/family.jpg'))fail('Default picture');S.event=was;}
   if(share.url!=='http://localhost/?offer=alma-vals'||!share.text.includes('Алма Вальс'))fail('Share link '+share.url);
   location.search='?offer=alma-vals';if(readRoute().id!==3)fail('Offer route');
   location.search='';location.pathname='/almaty/banketnye-zaly/alma-vals/';if(readRoute().id!==3)fail('Readable route');
   location.pathname='/almaty/dekor/';if(readRoute().cat!==4)fail('Category route');location.pathname='/';
   S.fav=[1,11];S.cmp=[1,2];S.selected=[1,11,17];
+  if(!mytoy().includes('выбранные вами предложения'))fail('Chosen offers without an event');
+  S.events=[{id:5,name:'Той',type:'Свадьба',date:'',guests:0,budget:0}];S.eventId=5;
   for(const h of [home(),favorite(),compare(),mytoy(),partnerPage(),helpPage()])if(/undefined|NaN|Астан|Казахстану/.test(h))fail('Page text: '+h.match(/.{0,40}(undefined|NaN|Астан|Казахстану).{0,20}/)[0]);
   // Calm section: nothing festive on any page, own lists, own addresses.
   Object.assign(S,{fav:[1,17],cmp:[1,2],date:'2027-06-20',cat:3,page:'home'});
-  if(!home().includes('Ас и поминальные обеды'))fail('No calm entrance on the home page');
+  const chosen=()=>home().match(/aria-current="true"[^>]*>.*?<strong>([^<]+)/)?.[1];
+  {const h=home(),at=h.indexOf('id="direction-title"');if(at<h.indexOf('class="search')||at>h.indexOf('Что вы ищете?')||chosen()!=='Торжества и мероприятия')fail('No choice of direction under the search');}
+  if(routeUrl('as')!=='/?section=as'||routeUrl('festive')!=='/')fail('Addresses of the directions');
   setEvent('Ас');
   if(!quiet()||S.fav.length||S.cmp.length||S.selected.length||S.date||S.cat)fail('Festive lists leaked into the calm section');
-  const festive=/Мой той|Топ<|★|[♡♥❤🎉🎊]|праздник|Праздник|свадьб|Свадьб|тамад|Ведущ|Декор|Видео|жених|hero-wedding|mytoy-hero|help-hero|iconbtn--favorite|undefined|NaN/;
+  const festive=/Мой той|Топ<|★|[♡♥❤🎉🎊]|праздник|Праздник|свадьб|Свадьб|тамад|Ведущ|Декор|Видео|жених|img.hero.|mytoy-hero|help-hero|iconbtn--favorite|undefined|NaN/;
   const calmHalls=venues.filter(v=>quietHalls[v.id]);
   const calmPages=()=>({header:header(),footer:footer(),home:home(),catalog:catalog(),favorites:favorite(),compare:compare(),plan:mytoy(),help:helpPage(),leads:clientLeads()});
   const checkCalm=pages=>{for(const [name,h] of Object.entries(pages)){const m=h.match(festive);if(m)fail('Festive in calm '+name+': '+h.slice(Math.max(0,m.index-40),m.index+30));}};
   checkCalm(calmPages());
+  if(chosen()!=='Ас и поминальные обеды'||routeUrl('festive')!=='/')fail('Way back from the calm section');
   for(const v of calmHalls){if(quietHall(v).photos.some(p=>!fileExists(p.url)))fail('Missing calm picture '+v.id);currentId=v.id;for(const tab of ['Обзор','Меню','Даты','Отзывы','Условия'])for(const date of ['','2027-06-20']){detailTab=tab;S.date=date;checkCalm({['detail '+v.id+' '+tab]:detail()});}}
   Object.assign(S,{fav:[1,5],cmp:[1,8],selected:[8],leads:[{id:'T1',listing:1,event:'Свадьба',status:'NEW'},{id:'T2',listing:8,event:'Ас',status:'NEW',guests:90}]});
   checkCalm(calmPages());

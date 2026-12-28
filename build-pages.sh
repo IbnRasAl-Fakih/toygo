@@ -19,7 +19,6 @@ cp supabase-config.js dist/
 cp partner-applications.js dist/
 cp review.js dist/
 cp help-hero.png dist/
-cp hero-wedding.png dist/
 cp home-steps.png dist/
 cp mytoy-banner.png dist/
 cp mytoy-hero.png dist/

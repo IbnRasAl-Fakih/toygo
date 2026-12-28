@@ -204,6 +204,7 @@ function sampleState(kind,goal){
   const hall=goal.ids[0]||1,service=venues.find(v=>v.cat===2).id,soon=leadIsoDate(new Date().getFullYear()+1,5,20);
   const lead={listing:hall,name:'Айгерим',event:'Свадьба',date:soon,guests:120,budget:3000000,note:''};
   s.user={phone:'+77001234567',name:'Демо-клиент'};s.fav=[hall,service];s.cmp=[1,2];s.selected=[hall,service];
+  s.events=[{id:1,name:'Моя свадьба',type:'Свадьба',date:'',guests:150,budget:5000000}];s.eventId=1;
   s.leads=['NEW','DISCUSSION','WON'].map((status,i)=>({...lead,id:'TG-'+(2001+i),status}));
   s.partnerLeads=[...s.partnerLeads,...leadStatusKeys.map((status,i)=>({...lead,listing:1,id:'TG-'+(2101+i),status}))];
   return s;
@@ -223,7 +224,7 @@ function extrasFor(role,goal){
   return [signedOut,()=>{signedOut();document.getElementById('phone').value='700 123 45 67';document.getElementById('consent').checked=true;authCode();},
     ()=>{S.guests=99999;startLead([hall]);},()=>startLead([1,2]),()=>review(hall),()=>openProfile(document.querySelector('.profile-trigger')),
     ()=>openNotifications(document.querySelector('.notification-trigger')),()=>{openNotifications(document.querySelector('.notification-trigger'));expandNotifications();},
-    ()=>{leadTargets=[hall];leadDraft={name:'Айгерим',event:'Свадьба',date:'',guests:100,budget:0,note:'пример'};commitLead();},()=>openPartnerApplication()];
+    ()=>{leadTargets=[hall];leadDraft={name:'Айгерим',event:'Свадьба',date:'',guests:100,budget:0,note:'пример'};commitLead();},()=>{leadTargets=[hall];leadDraft={name:'Айгерим',event:'Свадьба',date:'',guests:100,budget:0,note:'пример'};commitLead();commitLead();},()=>openPartnerApplication()];
 }
 function closePopups(){closeModal();closeProfile();closeNotifications();closeControlPopup();}
 function press(handler){const el=[...document.querySelectorAll('[onclick]')].find(x=>!root.contains(x)&&x.getAttribute('onclick')===handler);if(!el)return false;el.onclick.call(el,new MouseEvent('click'));return true;}

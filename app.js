@@ -10,6 +10,12 @@ try {
     if (part.guests === 150) delete part.guests;
     if (part.event === "Свадьба") delete part.event;
   }
+  // They also kept a ready-made «Моя свадьба» (id 1): it goes, unless the client changed it or planned with it.
+  const preset = stored.events?.find((e) => e.id === 1 && e.name === "Моя свадьба" && e.type === "Свадьба" && !e.date && e.guests === 150 && e.budget === 5000000);
+  if (preset && !stored.plannerTasks?.[1]?.length && !stored.plannerNotes?.[1]) {
+    stored.events = stored.events.filter((e) => e !== preset);
+    for (const part of [stored, stored.sections?.festive]) if (part?.eventId === 1) part.eventId = stored.events[0]?.id ?? null;
+  }
   S = { ...structuredClone(initial), ...stored, filtersVersion: 2 };
 } catch {
   S = structuredClone(initial);
@@ -311,13 +317,25 @@ function category(i) {
   S.guests = i === 0 ? S.guests : 0;
   go("catalog");
 }
+// The picture on the home page follows the event type chosen in the search form.
+const heroArts = { "Свадьба": "img/hero/wedding.jpg", "Қыз ұзату": "img/hero/kyz-uzatu.jpg", "Құдалық": "img/hero/kudalyk.jpg", "День рождения": "img/hero/birthday.jpg", "Юбилей": "img/hero/anniversary.jpg", "Бесік той": "img/hero/besik-toy.jpg", "Тұсаукесер": "img/hero/tusaukeser.jpg", "Сүндет той": "img/hero/sundet-toy.jpg", "Корпоратив": "img/hero/corporate.jpg" };
+const heroArt = (type) => heroArts[type] || "img/hero/family.jpg";
+function showHeroArt(type) {
+  const src = heroArt(type), next = new Image();
+  // The old picture stays until the new one is loaded, and a later choice wins.
+  next.onload = () => {
+    const art = document.querySelector(".home-hero__art");
+    if (art && heroArt(get("hevent")) === src) art.src = src;
+  };
+  next.src = src;
+}
 function home() {
   if (quiet()) return quietHome();
-  return `<section class="home-hero"><div class="home-hero__content"><div class="home-hero__text"><h1>Найдите всё для<br>вашего мероприятия</h1><p>Площадки, ведущие, фото и декор<br>в Алматы в одном месте</p></div><img class="home-hero__art" src="hero-wedding.png" alt=""></div>${searchBar()}</section><section class="section"><div class="row between" style="margin-bottom:12px"><h2>Что вы ищете?</h2><small>6 категорий для вашего мероприятия</small></div><div class="categories">${cats.map((c, i) => routeLink("catalog", null, i, `${I(c[1])}<span style="color:var(--ink)">${c[0]}</span>`, `class="cat" style="background:${c[2]};color:${c[3]}"`)).join("")}</div></section><section class="section steps" aria-label="Как это работает"><article class="steps__card steps__card--1"><div class="steps__art steps__art--1" aria-hidden="true"></div><div class="steps__content"><div class="steps__heading"><span class="steps__number">1</span><h3>Найдите</h3></div><p>Откройте каталог и выберите подходящие варианты.</p></div></article><article class="steps__card steps__card--2"><div class="steps__art steps__art--2" aria-hidden="true"></div><div class="steps__content"><div class="steps__heading"><span class="steps__number">2</span><h3>Сравните</h3></div><p>Проверьте условия, доступность и цены.</p></div></article><article class="steps__card steps__card--3"><div class="steps__art steps__art--3" aria-hidden="true"></div><div class="steps__content"><div class="steps__heading"><span class="steps__number">3</span><h3>Свяжитесь</h3></div><p>Оставьте заявку и получите контакты партнёра.</p></div></article></section><section class="section"><div class="row between" style="margin-bottom:15px"><h2>Предложения в Алматы</h2></div><div class="grid g3">${homeOffers.map(V)
+  return `<section class="home-hero"><div class="home-hero__content"><div class="home-hero__text"><h1>Найдите всё для<br>вашего мероприятия</h1><p>Площадки, ведущие, фото и декор<br>в Алматы в одном месте</p></div><img class="home-hero__art" src="${heroArt(S.event)}" alt=""></div>${searchBar()}</section>${directionSection()}<section class="section"><div class="row between" style="margin-bottom:12px"><h2>Что вы ищете?</h2><small>6 категорий для вашего мероприятия</small></div><div class="categories">${cats.map((c, i) => routeLink("catalog", null, i, `${I(c[1])}<span style="color:var(--ink)">${c[0]}</span>`, `class="cat" style="background:${c[2]};color:${c[3]}"`)).join("")}</div></section><section class="section steps" aria-label="Как это работает"><article class="steps__card steps__card--1"><div class="steps__art steps__art--1" aria-hidden="true"></div><div class="steps__content"><div class="steps__heading"><span class="steps__number">1</span><h3>Найдите</h3></div><p>Откройте каталог и выберите подходящие варианты.</p></div></article><article class="steps__card steps__card--2"><div class="steps__art steps__art--2" aria-hidden="true"></div><div class="steps__content"><div class="steps__heading"><span class="steps__number">2</span><h3>Сравните</h3></div><p>Проверьте условия, доступность и цены.</p></div></article><article class="steps__card steps__card--3"><div class="steps__art steps__art--3" aria-hidden="true"></div><div class="steps__content"><div class="steps__heading"><span class="steps__number">3</span><h3>Свяжитесь</h3></div><p>Оставьте заявку и получите контакты партнёра.</p></div></article></section><section class="section"><div class="row between" style="margin-bottom:15px"><h2>Предложения в Алматы</h2></div><div class="grid g3">${homeOffers.map(V)
     .map((v) => card(v))
     .join(
       "",
-    )}</div></section>${quietEntry()}`;
+    )}</div></section>`;
 }
 let catalogMapVenues = [];
 let catalogMap = null;
@@ -340,7 +358,7 @@ function catalog() {
   if (S.sort === "rating") a.sort((x, y) => y.rating - x.rating);
   if (S.sort === "desc") a.sort((x, y) => (y.price ?? -1) - (x.price ?? -1));
   catalogMapVenues = a;
-  return `<div class="crumb">${crumbs(cats[S.cat][0])}</div><div class="catalog-heading"><div class="catalog-title"><h1>${seo.h1}</h1><small>${calm ? `Найдено залов: ${a.length}` : `Найдено ${a.length} предложений`}</small><small class="demo-hint">Примеры карточек: названия, цены и отзывы вымышлены, фото из фотостока</small></div><div class="catalog-heading__controls"><div class="catalog-results__sort"><span>Сортировка</span>${select(
+  return `<div class="crumb">${crumbs(cats[S.cat][0])}</div><div class="catalog-heading"><div class="catalog-title"><h1>${seo.h1}</h1><small>${calm ? `Найдено залов: ${a.length}` : `Найдено ${a.length} предложений`}</small></div><div class="catalog-heading__controls"><div class="catalog-results__sort"><span>Сортировка</span>${select(
     "sort",
     [
       ["recommended", "Рекомендовано"],
@@ -498,7 +516,7 @@ function offerReviews(v) {
 function detail() {
   let v = V(currentId);
   const calm = quiet(), serviceTab = calm ? "Меню" : "Цены";
-  return `<div class="crumb"><button class="crumb__back" onclick="backToCatalog(${v.cat})">← Назад</button>${crumbs(v.name, v.cat)}</div><div class="row between" style="margin-bottom:18px"><div><div class="row"><span class="tag gray">${I(cats[v.cat][1])} ${esc(v.resource)}</span>${offerDateTag(v)}</div><h1 style="margin:8px 0">${v.name}</h1><p>${offerRating(v)} · ${offerLocation(v)}</p></div><div class="row">${favButton(v.id)}${icon("compare", `toggleArr('cmp',${v.id})`, S.cmp.includes(v.id), "Сравнение")}${btn("Поделиться", `shareOffer(${v.id})`, "sec share-btn", "share")}</div></div>${catalogGallery(v)}<div class="detailgrid"><div class="panel"><div class="tabs">${["Обзор", serviceTab, "Даты", "Отзывы", "Условия"].map((t) => `<button class="${detailTab === t ? "active" : ""}" onclick="detailTab='${t}';render()">${t}</button>`).join("")}</div>${detailTab === "Обзор" ? `<h2>О предложении</h2><p style="margin:12px 0">${esc(v.about)}</p>${offerContacts(v)}<div class="pilllist"><span>${I("users")} ${v.cat === 0 ? offerCapacity(v) : "Условия по запросу"}</span><span>${I("pin")} ${offerLocation(v)}</span><span>${I("check")} Индивидуальное согласование</span></div>${offerPerks(v).length ? `<h3 style="margin:22px 0 10px">${v.cat === 0 ? "Удобства" : "Особенности"}</h3><div class="pilllist offer-perks">${offerPerks(v).map((p) => `<span>${I("check")} ${perkNames[p]}</span>`).join("")}</div>` : ""}<h3 style="margin:22px 0 10px">${calm ? "Меню" : v.cat === 0 ? "Зал и меню" : "Что входит"}</h3>${resource(v)}` : detailTab === serviceTab ? resource(v) : detailTab === "Даты" ? `<h3>Выберите дату</h3><p class="availability-intro">Выберите дату, чтобы уточнить доступность у партнёра.</p><input id="availability-date" type="hidden" value="${esc(S.date)}" ${futureOnly()} onchange="set('date',this.value)"><div id="availability-calendar" class="date-popup availability-calendar"></div><div class="availability-status">${offerDateTag(v)}<small>${offerDateHint(v)}</small></div>` : detailTab === "Отзывы" ? `${offerReviews(v)}` : `<h3>Коммерческие условия</h3><p>Уточните у партнёра размер предоплаты, условия отмены и стоимость дополнительных услуг. TOYGO не принимает оплату.</p>`}</div><aside class="panel sticky stack"><small>Ориентировочная стоимость</small><h2>${offerPrice(v)}</h2>${field(v.cat === 0 ? "Площадка" : "Услуга", `<select><option>${esc(v.space)}</option></select>`)}${field("Дата мероприятия", input("ds", S.date, "date", futureOnly() + " onchange=\"set('date',this.value)\""))}<div class="date-hint">${offerDateTag(v)}<small>${offerDateHint(v)}</small></div>${btn("Оставить заявку", `startLead([${v.id}])`, "", "mail")}${btn(`Добавить в ${planName()}`, `selectOffer(${v.id})`, calm ? "sec" : "gold", "plus")}<div class="notice">${I("shield")} Это пример карточки: предложение вымышлено, заявка никуда не отправляется.</div></aside></div>`;
+  return `<div class="crumb"><button class="crumb__back" onclick="backToCatalog(${v.cat})">← Назад</button>${crumbs(v.name, v.cat)}</div><div class="row between" style="margin-bottom:18px"><div><div class="row"><span class="tag gray">${I(cats[v.cat][1])} ${esc(v.resource)}</span>${offerDateTag(v)}</div><h1 style="margin:8px 0">${v.name}</h1><p>${offerRating(v)} · ${offerLocation(v)}</p></div><div class="row">${favButton(v.id)}${icon("compare", `toggleArr('cmp',${v.id})`, S.cmp.includes(v.id), "Сравнение")}${btn("Поделиться", `shareOffer(${v.id})`, "sec share-btn", "share")}</div></div>${catalogGallery(v)}<div class="detailgrid"><div class="panel"><div class="tabs">${["Обзор", serviceTab, "Даты", "Отзывы", "Условия"].map((t) => `<button class="${detailTab === t ? "active" : ""}" onclick="detailTab='${t}';render()">${t}</button>`).join("")}</div>${detailTab === "Обзор" ? `<h2>О предложении</h2><p style="margin:12px 0">${esc(v.about)}</p>${offerContacts(v)}<div class="pilllist"><span>${I("users")} ${v.cat === 0 ? offerCapacity(v) : "Условия по запросу"}</span><span>${I("pin")} ${offerLocation(v)}</span><span>${I("check")} Индивидуальное согласование</span></div>${offerPerks(v).length ? `<h3 style="margin:22px 0 10px">${v.cat === 0 ? "Удобства" : "Особенности"}</h3><div class="pilllist offer-perks">${offerPerks(v).map((p) => `<span>${I("check")} ${perkNames[p]}</span>`).join("")}</div>` : ""}<h3 style="margin:22px 0 10px">${calm ? "Меню" : v.cat === 0 ? "Зал и меню" : "Что входит"}</h3>${resource(v)}` : detailTab === serviceTab ? resource(v) : detailTab === "Даты" ? `<h3>Выберите дату</h3><p class="availability-intro">Выберите дату, чтобы уточнить доступность у партнёра.</p><input id="availability-date" type="hidden" value="${esc(S.date)}" ${futureOnly()} onchange="set('date',this.value)"><div id="availability-calendar" class="date-popup availability-calendar"></div><div class="availability-status">${offerDateTag(v)}<small>${offerDateHint(v)}</small></div>` : detailTab === "Отзывы" ? `${offerReviews(v)}` : `<h3>Коммерческие условия</h3><p>Уточните у партнёра размер предоплаты, условия отмены и стоимость дополнительных услуг. TOYGO не принимает оплату.</p>`}</div><aside class="panel sticky stack"><small>Ориентировочная стоимость</small><h2>${offerPrice(v)}</h2>${field(v.cat === 0 ? "Площадка" : "Услуга", `<select><option>${esc(v.space)}</option></select>`)}${field("Дата мероприятия", input("ds", S.date, "date", futureOnly() + " onchange=\"set('date',this.value)\""))}<div class="date-hint">${offerDateTag(v)}<small>${offerDateHint(v)}</small></div>${btn("Оставить заявку", `startLead([${v.id}])`, "", "mail")}${btn(`Добавить в ${planName()}`, `selectOffer(${v.id})`, calm ? "sec" : "gold", "plus")}</aside></div>`;
 }
 function resource(v) {
   if (quiet()) return quietMenuList(v);
@@ -591,13 +609,13 @@ function eventModal(edit = false) {
   let e = S.events.find((x) => x.id === S.eventId);
   openModal(
     edit ? "Изменить мероприятие" : "Новое мероприятие",
-    `${requiredField("Название", input("ename", edit ? e.name : ""))}${field("Тип мероприятия", select("etype", eventOptions("Выберите тип"), (edit && e.type) || S.event))}${field("Дата", input("edate", edit ? e.date : S.date, "date", futureOnly()))}${field("Гости", groupedInput("eg", edit ? e.guests : 150))}${field("Бюджет, ₸", groupedInput("eb", edit ? e.budget : 5000000))}${btn("Сохранить", `saveEvent(${edit})`, "", "check")}`,
+    `${requiredField("Название", input("ename", edit ? e.name : ""))}${field("Тип мероприятия", select("etype", eventOptions("Выберите тип"), (edit && e.type) || S.event))}${field("Дата", input("edate", edit ? e.date : S.date, "date", futureOnly()))}${field("Гости", groupedInput("eg", (edit && e.guests) || ""))}${field("Бюджет, ₸", groupedInput("eb", (edit && e.budget) || ""))}${btn("Сохранить", `saveEvent(${edit})`, "", "check")}`,
   );
 }
 function saveEvent(edit) {
   if (!formValid(() => [[!get("ename").trim(), "ename", "Введите название"]])) return;
   if (isQuietEvent(get("etype"))) {
-    const type = get("etype"), date = get("edate"), guests = Math.max(1, +get("eg") || 1);
+    const type = get("etype"), date = get("edate"), guests = Math.max(0, +get("eg") || 0);
     closeModal();
     setEvent(type);
     Object.assign(S, { date, guests });
@@ -608,7 +626,7 @@ function saveEvent(edit) {
     id: edit ? S.eventId : Date.now(),
     name: get("ename"),
     date: get("edate"),
-    guests: Math.max(1, +get("eg") || 1),
+    guests: Math.max(0, +get("eg") || 0),
     budget: Math.max(0, +get("eb") || 0),
   };
   if (edit) S.events = S.events.map((x) => (x.id === e.id ? e : x));
@@ -873,19 +891,19 @@ function submitLead() {
 }
 function commitLead() {
   let ids = [];
+  const repeated = new Set(), same = (l, key) => String(l[key] || "").trim() === String(leadDraft[key] || "").trim();
   for (let id of leadTargets) {
     let ex = S.leads.find(
       (l) =>
         l.listing === id &&
-        l.date === leadDraft.date &&
-        l.event === leadDraft.event &&
-        l.guests === leadDraft.guests &&
+        ["date", "event", "guests", "budget", "note", "menu"].every((key) => same(l, key)) &&
         l.status !== "WITHDRAWN",
     );
     if (ex) {
       // The same request sent again only corrects the name.
       [ex, S.partnerLeads.find((l) => l.id === ex.id)].forEach((l) => l && (l.name = leadDraft.name));
       ids.push(ex.id);
+      repeated.add(id);
       continue;
     }
     let l = {
@@ -900,16 +918,63 @@ function commitLead() {
     audit("Создана заявка " + l.id);
   }
   save();
+  const several = leadTargets.length > 1, allRepeated = repeated.size === leadTargets.length;
+  const list = `<ul class="lead-sent__list">${leadTargets.map((id, i) => { const v = V(id); return `<li><img src="${esc(v.photos[0].url)}" alt=""><div><strong>${esc(v.name)}</strong><small>Заявка ${esc(ids[i])}${repeated.has(id) && !allRepeated ? " · отправлена раньше" : ""}</small><a href="tel:+77000000000">${I("phone")}<span>+7 (700) 000-00-00</span></a></div></li>`; }).join("")}</ul>`;
+  if (allRepeated) {
+    openModal(
+      several ? "Вы уже отправили эти заявки" : "Вы уже отправили эту заявку",
+      `<div class="lead-sent"><span class="lead-sent__badge lead-sent__badge--repeat" aria-hidden="true">${I("alert")}</span><p>${several ? "У вас уже есть заявки этим партнёрам с такими же параметрами. Повторно отправлять их не нужно." : "У вас уже есть заявка этому партнёру с такими же параметрами. Повторно отправлять её не нужно."}</p></div>
+      ${list}
+      <div class="actions-end">${btn("Продолжить поиск", "closeModal()", "sec")}${several ? btn("Мои заявки", "closeModal();go('leads')", "", "mail") : btn("Открыть заявку", `clientLead('${ids[0]}')`, "", "mail")}</div>`,
+      "lead-sent-modal",
+    );
+    return render();
+  }
   openModal(
     quiet() ? "Заявка отправлена" : "Заявка отправлена!",
-    `<div class="lead-sent"><span class="lead-sent__badge" aria-hidden="true">${I("check")}</span><h3>Контакты открыты</h3><p>${leadTargets.length > 1 ? "Свяжитесь с партнёрами, чтобы уточнить дату, стоимость и условия." : "Свяжитесь с партнёром, чтобы уточнить дату, стоимость и условия."}</p></div>
-    <ul class="lead-sent__list">${leadTargets.map((id, i) => { const v = V(id); return `<li><img src="${esc(v.photos[0].url)}" alt=""><div><strong>${esc(v.name)}</strong><small>Заявка ${esc(ids[i])}</small><a href="tel:+77000000000">${I("phone")}<span>+7 (700) 000-00-00</span></a></div></li>`; }).join("")}</ul>
+    `<div class="lead-sent"><span class="lead-sent__badge" aria-hidden="true">${I("check")}</span><h3>Контакты открыты</h3><p>${leadTargets.length > 1 ? "Свяжитесь с партнёрами, чтобы уточнить дату, стоимость и условия." : contactHints[V(leadTargets[0]).cat]}</p></div>
+    ${list}
     <p class="lead-sent__note">Договор и оплату согласуйте напрямую с партнёром.</p>
+    ${leadPlan()}
     <div class="actions-end">${btn("Продолжить поиск", "closeModal()", "sec")}${btn("Мои заявки", "closeModal();go('leads')", "", "mail")}</div>`,
     "lead-sent-modal",
   );
   render();
 }
+// The offers of the request that was just sent can go to «Мой той». The plan keeps one offer per category.
+function leadPlan() {
+  const calm = quiet(), plan = planName(), cat = (id) => V(id).cat;
+  const several = new Set(leadTargets.map(cat)).size < leadTargets.length;
+  const inPlan = (id) => S.selected.includes(id);
+  const added = (calm || S.events.length > 0) && (several ? leadTargets.some(inPlan) : leadTargets.every(inPlan));
+  const box = (ic, title, text, action) => `<section class="lead-plan" role="status"><span class="lead-plan__icon">${I(ic)}</span><div><h3>${title}</h3><p>${text}</p></div>${action}</section>`;
+  if (added) return box("check", `Добавлено в «${plan}»`, "Статус заявки виден в плане.", btn(`Открыть «${plan}»`, "closeModal();go('mytoy')", "sec", "calendar"));
+  const replaced = S.selected.filter((x) => !leadTargets.includes(x) && leadTargets.some((id) => cat(id) === cat(x)));
+  const text = replaced.length ? `Сейчас в плане: ${replaced.map((x) => esc(V(x).name)).join(", ")}. Новый выбор заменит прежний.`
+    : several ? "Выберите один вариант для плана." : calm ? "Зал, дата и статус заявки будут в одном месте." : "Отслеживайте статус заявки и планируйте бюджет мероприятия.";
+  const buttons = several ? leadTargets.map((id) => btn(esc(V(id).name), `addLeadToPlan([${id}])`, "", "plus")).join("")
+    : btn(replaced.length ? "Заменить в плане" : calm ? "Добавить в план" : "Добавить в мероприятие", `addLeadToPlan([${leadTargets.join(",")}])`, "", "plus");
+  return box("calendarHeart", `Добавить в «${plan}»`, text, buttons);
+}
+function addLeadToPlan(ids) {
+  const { event, date, guests, budget, menu } = leadDraft;
+  if (quiet()) {
+    if (menu) S.quietMenu = menu;
+    S.date ||= date;
+    S.guests ||= guests;
+  } else if (!S.events.length) {
+    // The first event is made from the request, so the client does not fill in the same data twice.
+    S.eventId = Date.now();
+    S.events.push({ id: S.eventId, name: event === "Другое" ? "Моё мероприятие" : event, type: event, date, guests, budget });
+  }
+  S.selected = [...S.selected.filter((x) => !ids.some((id) => V(id).cat === V(x).cat)), ...ids];
+  save();
+  render();
+  document.querySelector(".lead-plan").outerHTML = leadPlan();
+  document.querySelector(".lead-plan .btn").focus();
+}
+// The latest request to this offer that was not withdrawn, in the current section.
+const offerLead = (id) => S.leads.find((l) => l.listing === id && l.status !== "WITHDRAWN" && isQuietEvent(l.event) === quiet());
 function review(id) {
   if (!S.leads.some((l) => l.listing === id))
     return toast("Отзыв доступен после отправки заявки");

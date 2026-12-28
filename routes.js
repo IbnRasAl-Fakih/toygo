@@ -20,7 +20,7 @@ const pageTitles = { favorites: "Избранное", compare: "Сравнени
 
 function prettyRoutes() { return !!document.querySelector?.('meta[name="toygo-routes"]'); }
 function routeUrl(page, id, cat, calm = quiet()) {
-  if (page === "as") return routeUrl("home", null, null, true);
+  if (page === "as" || page === "festive") return routeUrl("home", null, null, page === "as");
   const pretty = prettyRoutes(), base = pretty ? "/" : location.pathname;
   if (calm) {
     if (page === "home") return pretty ? "/almaty/as/" : `${base}?section=as`;
@@ -40,7 +40,11 @@ function routeLink(page, id, cat, html, attrs = 'class="route-link"') {
 function followRoute(event, page, id, cat) {
   if (event.ctrlKey || event.metaKey || event.shiftKey) return true;
   event.preventDefault();
-  if (page === "as") openSection(true);
+  if (page === "as" || page === "festive") {
+    openSection(page === "as");
+    // The page is drawn anew: keep the keyboard focus on the switch.
+    document.querySelector(".direction [aria-current]")?.focus({ preventScroll: true });
+  }
   else if (page === "catalog") category(cat); else go(page, id);
   return false;
 }
