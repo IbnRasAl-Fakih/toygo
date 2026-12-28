@@ -9,7 +9,7 @@ cp TOYGO_Interactive_Design_v2.0.html dist/
 cp styles.css dist/
 cp review.css dist/
 cp constants.js dist/
-cp demo-data.js routes.js quiet.js i18n.js dist/
+cp demo-data.js routes.js quiet.js i18n.js i18n-cabinet.js dist/
 cp components.js dist/
 cp help-page.js dist/
 cp mytoy-page.js dist/

@@ -4822,8 +4822,8 @@ small,
 .phone-control { display: flex; align-items: center; gap: 0; border: 1px solid #ebe2c1; border-radius: 11px; background: var(--field); min-height: 48px; overflow: hidden; }
 .phone-control:focus-within { border-color: var(--p); box-shadow: 0 0 0 3px var(--lav); }
 .phone-prefix { padding: 0 12px 0 14px; font-size: 16px; font-weight: 650; border-right: 1px solid var(--line); white-space: nowrap; }
-.auth-modal .phone-control input { flex: 1; border: 0; border-radius: 0; outline: 0; min-width: 0; font-size: 16px; letter-spacing: .5px; padding: 12px; }
-.auth-modal .phone-control input:focus-visible { outline: 0; }
+.field .phone-control input { flex: 1; border: 0; border-radius: 0; outline: 0; min-width: 0; min-height: 0; margin: 0; padding: 12px; background: transparent; box-shadow: none; font-size: 16px; }
+.field .phone-control input:focus-visible { outline: 0; box-shadow: none; }
 .auth-demo-note { display: flex; align-items: center; gap: 9px; color: #3a6276; background: #f1f6f9; border-radius: 10px; padding: 10px 12px; margin-bottom: 20px; font-size: 13px; }
 .otp-label { margin-bottom: 8px; }
 .otp-control { position: relative; max-width: 100%; }
@@ -4851,8 +4851,13 @@ small,
 
 /* Revision 04: authentication mask, profile popup, requests and legal page. */
 .toast { top: auto; right: 24px; bottom: 94px; }
-.phone-prefix { padding: 0 4px 0 14px; border: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
-.auth-modal .phone-control input { padding-left: 0; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.phone-prefix { padding: 0 4px 0 14px; border: 0; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+.field .phone-control input { padding-left: 0; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+/* Next to other fields of a form the phone has their height and text size. */
+.modal:not(.auth-modal) .phone-control { min-height: 42px; }
+.modal:not(.auth-modal) .phone-prefix, .modal:not(.auth-modal) .phone-control input { font-size: 13px; }
+.modal:not(.auth-modal) .phone-prefix { padding-left: 11px; }
+.modal:not(.auth-modal) .phone-control input { padding-block: 9px; }
 .auth-legal-link { display: inline-block; color: var(--p); font-size: 12px; margin: 0 0 0 24px; padding: 0; text-decoration: underline; }
 .otp-control { width: min(100%, 276px); }
 .otp-cells { gap: 8px; }
@@ -5049,7 +5054,8 @@ body.object-sidebar-open { overflow: hidden; }
 .lead-detail__hint { display:flex; align-items:flex-start; gap:8px; color:var(--muted); font-size:12px; line-height:1.5; }
 .lead-detail__hint .ic { flex-shrink:0; color:var(--p); }
 @media(max-width:1250px) { .lead-list__head,.lead-row { grid-template-columns:minmax(120px,1.15fr) minmax(88px,.9fr) minmax(95px,.95fr) minmax(50px,.45fr) minmax(85px,.8fr) minmax(105px,1fr) 14px; gap:8px; padding-inline:12px; } .lead-avatar { width:32px; height:32px; } .lead-person { gap:7px; } }
-@media(max-width:1050px) { .lead-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .lead-list__head { display:none; } .lead-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr) 18px; grid-template-areas:"person status arrow" "event date arrow" "guests budget arrow"; gap:8px 12px; padding:16px; } .lead-person { grid-area:person; } .lead-row__status { grid-area:status; justify-self:end; } .lead-row__event { grid-area:event; } .lead-row__date { grid-area:date; text-align:right; } .lead-row__guests { grid-area:guests; color:var(--muted); } .lead-row__guests:after { content:" гостей"; } .lead-row__budget { grid-area:budget; text-align:right; } .lead-row__arrow { grid-area:arrow; } }
+@media(max-width:1050px) { .lead-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .lead-list__head { display:none; } .lead-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr) 18px; grid-template-areas:"person status arrow" "event date arrow" "guests budget arrow"; gap:8px 12px; padding:16px; } .lead-person { grid-area:person; } .lead-row__status { grid-area:status; justify-self:end; } .lead-row__event { grid-area:event; } .lead-row__date { grid-area:date; text-align:right; } .lead-row__guests { grid-area:guests; color:var(--muted); } .lead-row__guests:after { content:" гостей"; }
+ html[lang="kk"] .lead-row__guests:after { content:" қонақ"; } .lead-row__budget { grid-area:budget; text-align:right; } .lead-row__arrow { grid-area:arrow; } }
 @media(max-width:480px) { .lead-toolbar { padding:14px; } .lead-filter-grid { gap:10px; } .lead-row { padding:13px 10px; gap:8px; } .lead-person__text strong { font-size:13px; } .lead-row__date,.lead-row__budget,.lead-row__guests { font-size:12px; } .lead-row__status .lead-status { font-size:10px; padding:5px 6px; } }
 
 
@@ -5536,7 +5542,6 @@ body.quiet { --bg: #faf7f0; --surface: #f2ece0; --field: #fdfbf6; --line: #e0d7c
 .lang-switch .custom-control__chevron { width: 7px; height: 7px; border-color: currentColor; }
 .lang-menu .select-popup__option { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
 .lang-menu .ic { flex: none; width: 17px; height: 17px; }
-.lang-note { margin-bottom: 18px; color: var(--muted); }
 /* Hall page gallery with arrows */
 .detailhero .slides { display: block; height: 100%; overflow: hidden; }
 .detailhero .slides > .catalog-media { height: 100%; }

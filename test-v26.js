@@ -1,7 +1,7 @@
 // Catalogue checks: node test-v26.js
 const vm=require('vm'),fs=require('fs');
 const context=vm.createContext({console,URL,URLSearchParams,structuredClone,navigator:{},history:{},location:{pathname:'/',search:'',protocol:'http:',href:'http://localhost/'},matchMedia:()=>({matches:false,addEventListener(){}}),localStorage:{getItem:()=>null,setItem:()=>{}},document:{addEventListener(){},getElementById(){return null},querySelector(){return null}},window:{addEventListener(){}},fileExists:f=>fs.existsSync(f)});
-for(const f of ['constants.js','demo-data.js','components.js','help-page.js','mytoy-page.js','partner-page.js','routes.js','quiet.js','i18n.js','app.js'])
+for(const f of ['constants.js','demo-data.js','components.js','help-page.js','mytoy-page.js','partner-page.js','routes.js','quiet.js','i18n.js','i18n-cabinet.js','app.js'])
   vm.runInContext(fs.readFileSync(f,'utf8').replace(/^(startTranslation|bootRoute|render)\(\);\r?$/gm,''),context,{filename:f});
 vm.runInContext(`
   const fail=m=>{throw Error(m)};
@@ -140,6 +140,10 @@ vm.runInContext(`
   location.pathname='/almaty/as/inzhu-saray/';if(readRoute().page!=='catalog')fail('Unsuitable hall in the calm section');location.pathname='/';
   S.role='partner';for(const [p] of pnav){S.page=p;if(/undefined|NaN|[Дд]емо(?!нтаж)|рототип/.test(workspace().replace(demo(),'')))fail('Partner '+p);}
   S.role='admin';for(const [p] of anav){S.page=p;if(/undefined|NaN|[Дд]емо(?!нтаж)|рототип/.test(workspace().replace(demo(),'')))fail('Admin '+p);}
+  const names=[...venues.map(v=>v.name),'Айлуна Холл','Айгерим','Алихан','Мадина','Алия','Күн Групп','Күн Терраса','Гүлзар','Гүлзар Декор'];
+  const inRussian=(html)=>[...html.replace(demo(),'').matchAll(/(?:placeholder|title|aria-label)="([^"]*)"|>([^<>]+)</g)].map(m=>(m[1]||m[2]||'').trim()).filter(t=>/[а-яё]{3}/i.test(t)&&!/[әғқңөұүһі]/i.test(t)&&!/^[0-9].*(мин|млн.₸)$/.test(t)&&!names.includes(t)&&!Object.hasOwn(kkText,t)&&translateText(t)===t);
+  for(const [role,pages] of [['partner',[...pnav.map(p=>p[0]),'feedback']],['admin',anav.map(p=>p[0])]]){Object.assign(S,{role,lang:'kk'});for(const p of pages){S.page=p;const html=workspace(),left=inRussian(html);if(left.length)fail('No Kazakh text in '+role+' '+p+': '+left.join(' | '));if(!html.includes('class="lang-switch"'))fail('No language switch in '+role);}}S.lang='ru';
+  {const left=inRussian(legalPage());if(left.length)fail('No Kazakh text on the rules page: '+left.join(' | '));}
   const kkMissing=[...venues.flatMap(v=>[v.resource,v.space,v.about]),...Object.values(perkNames),...cats.map(c=>c[0]),...catSeo.map(c=>c.h1),...offerIncludes.flat()].filter(t=>/[а-яё]/i.test(t)&&!Object.hasOwn(kkText,t)&&!['Лофт','Фото'].includes(t));
   if(kkMissing.length)fail('No Kazakh text: '+kkMissing.join(' | '));
   if(translateText('Дату 20 июня уточнить у партнёра')!=='20 маусым: серіктестен нақтылаңыз'||translateText('Медеуский район, ближе к горам')!=='Медеу ауданы, тауға жақын')fail('Kazakh rules');

@@ -12,7 +12,7 @@ const ctx = vm.createContext({ console, structuredClone, URL, URLSearchParams, n
   matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: () => null, setItem() {} },
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => ({}) }, addEventListener() {} });
 ctx.window = ctx;
-for (const f of ["constants.js", "demo-data.js", "components.js", "help-page.js", "mytoy-page.js", "partner-page.js", "routes.js", "quiet.js", "i18n.js", "app.js"])
+for (const f of ["constants.js", "demo-data.js", "components.js", "help-page.js", "mytoy-page.js", "partner-page.js", "routes.js", "quiet.js", "i18n.js", "i18n-cabinet.js", "app.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, f), "utf8").replace(/^(startTranslation|bootRoute|render)\(\);\r?$/gm, ""), ctx, { filename: f });
 const list = vm.runInContext(`[{page:"home"}, ...catSeo.map((c,cat)=>({page:"catalog",cat})), ...venues.map(v=>({page:"detail",id:v.id,cat:v.cat,img:v.photos[0].url})),
   {page:"home",quiet:true,img:"img/offers/ailuna-holl-2.jpg"}, {page:"catalog",cat:0,quiet:true,img:"img/offers/ailuna-holl.jpg"},
