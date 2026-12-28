@@ -203,7 +203,7 @@ function sampleState(kind,goal){
   const s={...structuredClone(initial),filtersVersion:2};if(kind==='empty')return s;
   const hall=goal.ids[0]||1,service=venues.find(v=>v.cat===2).id,soon=leadIsoDate(new Date().getFullYear()+1,5,20);
   const lead={listing:hall,name:'Айгерим',event:'Свадьба',date:soon,guests:120,budget:3000000,note:''};
-  s.user={phone:'+77001234567',name:'Демо-клиент'};s.fav=[hall,service];s.cmp=[1,2];s.selected=[hall,service];
+  s.user={phone:'+77001234567',name:'Клиент'};s.fav=[hall,service];s.cmp=[1,2];s.selected=[hall,service];
   s.events=[{id:1,name:'Моя свадьба',type:'Свадьба',date:'',guests:150,budget:5000000}];s.eventId=1;
   s.leads=['NEW','DISCUSSION','WON'].map((status,i)=>({...lead,id:'TG-'+(2001+i),status}));
   s.partnerLeads=[...s.partnerLeads,...leadStatusKeys.map((status,i)=>({...lead,listing:1,id:'TG-'+(2101+i),status}))];

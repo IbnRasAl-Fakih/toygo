@@ -4858,7 +4858,8 @@ small,
 .legal-section h2 { font-size: clamp(21px,2.4vw,25px); }
 .legal-section p,.legal-section li { line-height: 1.7; font-size: 14px; }
 .legal-section p + p { margin-top: 12px; }
-.legal-section ul { padding-left: 22px; margin: 10px 0 12px; color: var(--muted); }
+.legal-section h3 { margin: 18px 0 0; font-size: 16px; }
+.legal-section ul,.legal-section ol { padding-left: 22px; margin: 10px 0 12px; color: var(--muted); }
 .legal-section .btn { margin-top: 17px; }
 @media(max-width:720px) {
   .toast { top: auto; right: 16px; bottom: calc(142px + env(safe-area-inset-bottom, 0px)); }
@@ -5372,7 +5373,7 @@ body.quiet { --bg: #faf7f0; --surface: #f2ece0; --field: #fdfbf6; --line: #e0d7c
 .cardbody > .row:last-child, .toy-service__actions, .partner-plan .btn-row { justify-content: flex-end; }
 .modal > .btn, .modal > form > .btn { display: flex; width: fit-content; margin-left: auto; }
 .actions-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 18px; }
-.legal-section > .btn, .legal-reset > .btn { display: flex; width: fit-content; margin: 14px 0 0 auto; }
+.legal-section > .btn { display: flex; width: fit-content; margin: 14px 0 0 auto; }
 .iconbtn, .iconbtn.on, .iconbtn--favorite.on, .toy-service__actions .iconbtn { border: 0; background: none; box-shadow: none; }
 .iconbtn:hover { color: var(--p); transform: scale(1.08); }
 .iconbtn--favorite:hover { color: var(--berry); }
@@ -5518,7 +5519,7 @@ body.quiet { --bg: #faf7f0; --surface: #f2ece0; --field: #fdfbf6; --line: #e0d7c
 /* Header stays on one line; on tablets the menu takes a second line, on phones the bottom bar replaces it. */
 .nav button { white-space: nowrap; }
 @media (max-width: 1060px) and (min-width: 1001px) { .topin { gap: 10px; } .nav { gap: 0; } }
-@media (max-width: 1000px) and (min-width: 721px) { .topin { display: flex; flex-wrap: wrap; gap: 4px 20px; padding-block: 10px 6px; } .topin > .nav { order: 1; flex: 1 0 100%; justify-content: center; } .filter, .sticky, .legal-nav { top: 124px; } }
+@media (max-width: 1000px) and (min-width: 721px) { .topin { display: flex; flex-wrap: wrap; gap: 4px 20px; padding-block: 10px 6px; } .topin > .nav { order: 1; flex: 1 0 100%; justify-content: center; } .filter, .sticky, .legal-nav { top: 124px; } .legal-section { scroll-margin-top: 124px; } }
 @media (max-width: 720px) { .topin > .nav { display: none; } }
 .topin > .row { flex: none; flex-wrap: nowrap; }
 @media (max-width: 1100px) { .topin > .row { gap: 4px; } .nav button { padding-inline: 8px; } }

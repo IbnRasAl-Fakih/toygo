@@ -73,6 +73,8 @@ vm.runInContext(`
   if(!mytoy().includes('выбранные вами предложения'))fail('Chosen offers without an event');
   S.events=[{id:5,name:'Той',type:'Свадьба',date:'',guests:0,budget:0}];S.eventId=5;
   for(const h of [home(),favorite(),compare(),mytoy(),partnerPage(),helpPage()])if(/undefined|NaN|Астан|Казахстану/.test(h))fail('Page text: '+h.match(/.{0,40}(undefined|NaN|Астан|Казахстану).{0,20}/)[0]);
+  {const h=legalPage();for(const title of ['Права и обязанности пользователей','Порядок отправки заявок и согласования услуг','Ответственность платформы и партнёров','Права пользователя в отношении персональных данных'])if(!h.includes('<h2>'+title+'</h2>'))fail('Rules page without '+title);const m=h.match(/демо|прототип|тестов|условн|localStorage|undefined/i);if(m)fail('Rules page mentions '+m[0]);}
+  if(/[Дд]емо(?!нтаж)|рототип/.test(partnerPage()))fail('Demo wording on the partner page');
   // Calm section: nothing festive on any page, own lists, own addresses.
   Object.assign(S,{fav:[1,17],cmp:[1,2],date:'2027-06-20',cat:3,page:'home'});
   const chosen=()=>home().match(/aria-current="true"[^>]*>.*?<strong>([^<]+)/)?.[1];
@@ -82,7 +84,7 @@ vm.runInContext(`
   if(!quiet()||S.fav.length||S.cmp.length||S.selected.length||S.date||S.cat)fail('Festive lists leaked into the calm section');
   const festive=/Мой той|Топ<|★|[♡♥❤🎉🎊]|праздник|Праздник|свадьб|Свадьб|тамад|Ведущ|Декор|Видео|жених|img.hero.|mytoy-hero|help-hero|iconbtn--favorite|undefined|NaN/;
   const calmHalls=venues.filter(v=>quietHalls[v.id]);
-  const calmPages=()=>({header:header(),footer:footer(),home:home(),catalog:catalog(),favorites:favorite(),compare:compare(),plan:mytoy(),help:helpPage(),leads:clientLeads()});
+  const calmPages=()=>({header:header(),footer:footer(),home:home(),catalog:catalog(),favorites:favorite(),compare:compare(),plan:mytoy(),help:helpPage(),leads:clientLeads(),legal:legalPage()});
   const checkCalm=pages=>{for(const [name,h] of Object.entries(pages)){const m=h.match(festive);if(m)fail('Festive in calm '+name+': '+h.slice(Math.max(0,m.index-40),m.index+30));}};
   checkCalm(calmPages());
   if(chosen()!=='Ас и поминальные обеды'||routeUrl('festive')!=='/')fail('Way back from the calm section');
@@ -97,8 +99,8 @@ vm.runInContext(`
   location.pathname='/almaty/as/zaly/';if(readRoute().page!=='catalog'||!readRoute().quiet)fail('Calm catalogue route');
   location.pathname='/almaty/as/tau-samaly/';if(readRoute().id!==8||!readRoute().quiet)fail('Calm hall route');
   location.pathname='/almaty/as/inzhu-saray/';if(readRoute().page!=='catalog')fail('Unsuitable hall in the calm section');location.pathname='/';
-  S.role='partner';for(const [p] of pnav){S.page=p;if(/undefined|NaN/.test(workspace()))fail('Partner '+p);}
-  S.role='admin';for(const [p] of anav){S.page=p;if(/undefined|NaN/.test(workspace()))fail('Admin '+p);}
+  S.role='partner';for(const [p] of pnav){S.page=p;if(/undefined|NaN|[Дд]емо(?!нтаж)|рототип/.test(workspace().replace(demo(),'')))fail('Partner '+p);}
+  S.role='admin';for(const [p] of anav){S.page=p;if(/undefined|NaN|[Дд]емо(?!нтаж)|рототип/.test(workspace().replace(demo(),'')))fail('Admin '+p);}
   const kkMissing=[...venues.flatMap(v=>[v.resource,v.space,v.about]),...Object.values(perkNames),...cats.map(c=>c[0]),...catSeo.map(c=>c.h1),...offerIncludes.flat()].filter(t=>/[а-яё]/i.test(t)&&!Object.hasOwn(kkText,t)&&!['Лофт','Фото'].includes(t));
   if(kkMissing.length)fail('No Kazakh text: '+kkMissing.join(' | '));
   if(translateText('Дату 20 июня уточнить у партнёра')!=='20 маусым: серіктестен нақтылаңыз'||translateText('Медеуский район, ближе к горам')!=='Медеу ауданы, тауға жақын')fail('Kazakh rules');
