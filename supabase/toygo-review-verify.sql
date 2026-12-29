@@ -19,7 +19,7 @@ order by schemaname,tablename,policyname;
 select p.proname, has_function_privilege('anon',p.oid,'EXECUTE') as anon_execute,
        has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated_execute
 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-where (n.nspname='public' and p.proname in ('register_review_object','review_issue_decision'))
+where (n.nspname='public' and p.proname in ('register_review_object','review_issue_decision','edit_review_issue'))
    or (n.nspname='review_private' and p.proname='can_upload_review_image');
 
 select has_any_column_privilege('authenticated','public.issue_comments','INSERT') as discussions_writable;

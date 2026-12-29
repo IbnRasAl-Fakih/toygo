@@ -80,3 +80,21 @@ body:has(#dr-root .dr-reg:not([hidden])) .control-popup :is(.select-popup__optio
 #dr-root .dr-cover { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; gap: 14px; background: #fff; color: #1f2933; font-size: 16px; }
 #dr-root .dr-cover i { width: 26px; height: 26px; border: 3px solid #dfe5e2; border-top-color: #0e5a45; border-radius: 50%; animation: dr-turn .8s linear infinite; }
 @keyframes dr-turn { to { transform: rotate(1turn); } }
+
+/* Tablets: the registry table turns into cards, as on a phone, so the status and the date stay in view. */
+@media (min-width: 601px) and (max-width: 1060px) {
+  #dr-root .dr-reg-tablewrap table { min-width: 0; }
+  #dr-root .dr-reg-tablewrap thead { display: none; }
+  #dr-root .dr-reg-tablewrap :is(table, tbody) { display: block; }
+  #dr-root .dr-reg-tablewrap tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; padding: 14px 16px; border-top: 1px solid #e5e7eb; }
+  #dr-root .dr-reg-tablewrap tr:first-child { border-top: 0; }
+  #dr-root .dr-reg-tablewrap td { min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  #dr-root .dr-reg-tablewrap td:first-child { grid-column: 1 / -1; width: auto; min-width: 0; max-width: none; }
+  #dr-root .dr-reg-tablewrap td:first-child :is(strong, small, .dr-reg-snippet) { max-width: 100%; }
+  #dr-root .dr-reg-tablewrap td:last-child { text-align: right; }
+  #dr-root .dr-reg-tablewrap td:nth-child(2)::before { content: 'Автор: '; color: #626a73; }
+  #dr-root .dr-reg-tablewrap td:nth-child(4)::before { content: 'Приоритет: '; color: #626a73; }
+}
+@media (max-width: 360px) {
+  #dr-root .dr-reg-tablewrap .dr-chip { white-space: normal; }
+}

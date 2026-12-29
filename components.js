@@ -32,6 +32,9 @@ function positionControlPopup() {
   controlPopup.style.top = `${top}px`;
 }
 
+// On a narrow screen a table turns into cards: each cell shows the name of its column from data-label.
+function cellLabel(name) { return ` data-label="${kazakh() ? translateText(name) : name}"`; }
+
 function makeButton(className, text, label) {
   const button = document.createElement("button");
   button.type = "button";

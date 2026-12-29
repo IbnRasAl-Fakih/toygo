@@ -12,7 +12,7 @@ Open http://localhost:8000/. Internet access is required for the Supabase JS CDN
 
 ## Database
 
-For an existing project with migrations 001-004 already applied, do not rerun them. For a new project run 001, create the private review-attachments bucket as described in 001, then run 002 through 007 in order. Migration 007 lets admins delete issues. Migration 006 fixes image attachments, which fail after 004; run it on existing projects too. The verify script is read-only. Check policies, bucket restrictions, and real account permissions before inviting reviewers. Existing data is not migrated or reset by this Git patch.
+For an existing project with migrations 001-004 already applied, do not rerun them. For a new project run 001, create the private review-attachments bucket as described in 001, then run 002 through 008 in order. Migration 007 lets admins delete issues. Migration 008 lets authors edit their issues while the status is new; run it on existing projects too. Migration 006 fixes image attachments, which fail after 004; run it on existing projects too. The verify script is read-only. Check policies, bucket restrictions, and real account permissions before inviting reviewers. Existing data is not migrated or reset by this Git patch.
 
 ## Cloudflare Pages
 

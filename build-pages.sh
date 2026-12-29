@@ -26,6 +26,7 @@ cp partner-cta-calendar.png dist/
 cp partner-dashboard-illustration.svg dist/
 cp partner-dashboard-ru.png dist/
 cp partner-dashboard-white-pro.png dist/
+cp partner-dashboard-white-pro-kk.png dist/
 cp partner-features-art.png dist/
 cp partner-hero.png dist/
 cp planner-gift.svg dist/

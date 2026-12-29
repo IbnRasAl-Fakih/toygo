@@ -47,7 +47,8 @@ vm.runInContext(`
       form.dpaid='300000';saveDeal(a);if(planTotal(own)!==1000000+V(host).price||planPaid()!==300000||planExact())fail('Agreed price in the budget');
       if(!mytoy().includes('Осталось заплатить')||!mytoy().includes(fmt(700000)))fail('Rest of the payment');
       form={oname:'Тамада Ерлан',ocat:'2',ophone:'701 123',oprice:'200000'};saveOwnOffer(0);if(S.ownOffers.length)fail('Unfinished phone number');
-      form.ophone='701 123 45 67';saveOwnOffer(0);const mine=S.ownOffers[0]?.id;
+      form.ophone='701 123 45 67';form.onote=' Аванс <b>до пятницы</b> ';saveOwnOffer(0);const mine=S.ownOffers[0]?.id;
+      if(V(mine).note!=='Аванс <b>до пятницы</b>'||!mytoy().includes('Аванс &lt;b&gt;'))fail('Note about the contractor');
       if(!(mine<0)||V(mine).name!=='Тамада Ерлан'||mainOffer(2).id!==host||planStatus(mine)!=='REVIEW')fail('Own contractor');
       setMainOffer(mine);form={dprice:'180000'};saveDeal(mine);if(planTotal(own)!==1180000||!planExact()||mytoy().includes('<strong>≈'))fail('Exact budget');
       if(/undefined|NaN/.test(mytoy())||mytoy().includes("startLead(["+mine)||mytoy().includes("'detail',-"))fail('Own contractor in the plan');
@@ -112,6 +113,8 @@ vm.runInContext(`
   for(const h of [home(),favorite(),compare(),mytoy(),partnerPage(),helpPage()])if(/undefined|NaN|Астан|Казахстану/.test(h))fail('Page text: '+h.match(/.{0,40}(undefined|NaN|Астан|Казахстану).{0,20}/)[0]);
   {const h=legalPage();for(const title of ['Права и обязанности пользователей','Порядок отправки заявок и согласования услуг','Ответственность платформы и партнёров','Права пользователя в отношении персональных данных'])if(!h.includes('<h2>'+title+'</h2>'))fail('Rules page without '+title);const m=h.match(/демо|прототип|тестов|условн|localStorage|undefined/i);if(m)fail('Rules page mentions '+m[0]);}
   if(/[Дд]емо(?!нтаж)|рототип/.test(partnerPage()))fail('Demo wording on the partner page');
+  {const open=openModal;let form='';openModal=(t,b)=>{form=b;};eventModal();openModal=open;if(quietEvents.some(t=>form.includes('>'+t+'<'))||[...festiveEvents,'Другое'].some(t=>!form.includes('>'+t+'<')))fail('Types of a new event');if(quietEvents.some(t=>!eventOptions('').includes(t)))fail('Calm types in the search');}
+  {const lang=S.lang;for(const [l,src] of [['ru','partner-dashboard-white-pro.png'],['kk','partner-dashboard-white-pro-kk.png']]){S.lang=l;if(!partnerPage().includes('src="'+src+'"')||!fileExists(src))fail('Cabinet picture '+l);}S.lang=lang;}
   // Calm section: nothing festive on any page, own lists, own addresses.
   Object.assign(S,{fav:[1,17],cmp:[1,2],date:'2027-06-20',cat:3,page:'home'});
   const chosen=()=>home().match(/aria-current="true"[^>]*>.*?<strong>([^<]+)/)?.[1];
